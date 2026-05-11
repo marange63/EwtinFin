@@ -129,7 +129,7 @@ def test_insert_expense(conn: sqlite3.Connection) -> None:
     exp_id = insert_expense(
         conn,
         Expense(id=None, expense_date="2024-06-15", amount=Decimal("42.50"),
-                type_id=t.id, frequency="monthly", notes="Test"),  # type: ignore[arg-type]
+                type_id=t.id, frequency="monthly"),  # type: ignore[arg-type]
     )
     assert exp_id is not None
     recent = get_recent_expenses(conn, limit=1)
@@ -178,12 +178,11 @@ def test_update_expense(conn: sqlite3.Connection) -> None:
     update_expense(
         conn,
         Expense(id=exp_id, expense_date="2024-02-01", amount=Decimal("25.00"),
-                type_id=t.id, frequency="quarterly", notes="Updated"),  # type: ignore[arg-type]
+                type_id=t.id, frequency="quarterly"),  # type: ignore[arg-type]
     )
     recent = get_recent_expenses(conn, limit=1)
     assert recent[0].amount == Decimal("25.0")
     assert recent[0].frequency == "quarterly"
-    assert recent[0].notes == "Updated"
 
 
 def test_delete_expense(conn: sqlite3.Connection) -> None:

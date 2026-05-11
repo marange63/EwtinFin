@@ -21,7 +21,6 @@ class ColumnMapping:
     amount_col: str
     type_col: str
     frequency_col: str
-    notes_col: str | None = None
 
 
 @dataclass
@@ -60,9 +59,6 @@ def preview_csv(file: BinaryIO | StringIO, mapping: ColumnMapping) -> pd.DataFra
         mapping.type_col: "type",
         mapping.frequency_col: "frequency",
     }
-    if mapping.notes_col and mapping.notes_col in df.columns:
-        cols[mapping.notes_col] = "notes"
-
     available = {k: v for k, v in cols.items() if k in df.columns}
     return df.rename(columns=available)[list(available.values())]
 
@@ -132,14 +128,7 @@ def import_csv(
         mapping.type_col: "type",
         mapping.frequency_col: "frequency",
     }
-    if mapping.notes_col and mapping.notes_col in df.columns:
-        col_map[mapping.notes_col] = "notes"
     df = df.rename(columns=col_map)
-
-    # Fill missing notes
-    if "notes" not in df.columns:
-        df["notes"] = ""
-    df["notes"] = df["notes"].fillna("")
 
     # Get existing type names
     types = get_all_types(conn)
@@ -186,9 +175,6 @@ def import_csv(
             amount = float(Decimal(str(row["amount"]).strip()))
             type_name = str(row["type"]).strip()
             frequency = str(row["frequency"]).strip().lower()
-            notes = str(row.get("notes", "")).strip()
-            if notes == "nan":
-                notes = ""
 
             type_id = type_name_to_id.get(type_name)
             if type_id is None:
@@ -196,10 +182,10 @@ def import_csv(
 
             conn.execute(
                 """
-                INSERT INTO expenses (expense_date, amount, type_id, frequency, notes)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO expenses (expense_date, amount, type_id, frequency)
+                VALUES (?, ?, ?, ?)
                 """,
-                (date_str, amount, type_id, frequency, notes),
+                (date_str, amount, type_id, frequency),
             )
             result.success_count += 1
 

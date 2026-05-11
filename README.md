@@ -35,7 +35,7 @@ pytest -v
 ## Features
 
 ### Expense Entry
-Add expenses with date, amount, type, frequency, and optional notes. The 10 most recent entries are shown below the form.
+Add expenses with date, amount, type, and frequency. The 10 most recent entries are shown below the form.
 
 ### Type Management
 Add, edit, or delete expense categories. Deletion is blocked for types with existing expenses.
@@ -49,16 +49,15 @@ Import expenses from CSV files with column mapping, preview, and validation. Opt
 ## CSV Format
 
 ```csv
-date,amount,type,frequency,notes
-2024-01-15,45.99,Groceries,weekly,Weekly groceries
-2024-01-17,1200.00,Rent/Mortgage,monthly,January rent
+date,amount,type,frequency
+2024-01-15,45.99,Groceries,weekly
+2024-01-17,1200.00,Rent/Mortgage,monthly
 ```
 
 - **date**: YYYY-MM-DD format (also accepts MM/DD/YYYY)
 - **amount**: Non-negative decimal number
 - **type**: Must match an existing expense type (or enable auto-create)
 - **frequency**: One of: weekly, monthly, quarterly, annually
-- **notes**: Optional free text
 
 A sample CSV is provided at `data/sample_expenses.csv`.
 

@@ -47,16 +47,11 @@ if uploaded_file is not None:
             index=min(3, len(columns) - 1),
         )
 
-    notes_options = ["(none)"] + columns
-    notes_col_selection = st.selectbox("Notes column (optional)", options=notes_options)
-    notes_col = notes_col_selection if notes_col_selection != "(none)" else None
-
     mapping = ColumnMapping(
         date_col=date_col,
         amount_col=amount_col,
         type_col=type_col,
         frequency_col=frequency_col,
-        notes_col=notes_col,
     )
 
     # Preview
@@ -97,6 +92,6 @@ if uploaded_file is not None:
 else:
     st.info(
         "Upload a CSV file to get started. Expected format:\n\n"
-        "```\ndate,amount,type,frequency,notes\n"
-        "2024-01-15,45.99,Groceries,weekly,Weekly groceries\n```"
+        "```\ndate,amount,type,frequency\n"
+        "2024-01-15,45.99,Groceries,weekly\n```"
     )

@@ -41,6 +41,5 @@ class Expense:
     amount: Decimal
     type_id: int
     frequency: str  # one of VALID_FREQUENCIES
-    notes: str | None = None
     created_at: str | None = None
     type_name: str | None = None  # populated on joined queries

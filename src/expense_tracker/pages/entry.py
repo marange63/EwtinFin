@@ -28,7 +28,6 @@ with st.form("expense_form", clear_on_submit=True):
         freq_display = [f.capitalize() for f in VALID_FREQUENCIES]
         selected_freq = st.selectbox("Frequency", options=freq_display)
 
-    notes = st.text_area("Notes (optional)", height=80)
     submitted = st.form_submit_button("Add Expense", use_container_width=True)
 
 if submitted:
@@ -43,7 +42,6 @@ if submitted:
             amount=Decimal(str(amount)),
             type_id=type_options[selected_type],
             frequency=selected_freq.lower(),  # type: ignore[union-attr]
-            notes=notes if notes else None,
         )
         try:
             insert_expense(conn, expense)
@@ -61,7 +59,6 @@ if recent:
             "Amount": f"${e.amount:.2f}",
             "Type": e.type_name,
             "Frequency": e.frequency.capitalize(),
-            "Notes": e.notes or "",
         }
         for e in recent
     ]

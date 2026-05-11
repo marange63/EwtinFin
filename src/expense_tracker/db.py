@@ -42,7 +42,6 @@ def init_db(conn: sqlite3.Connection) -> None:
             amount REAL NOT NULL CHECK (amount >= 0),
             type_id INTEGER NOT NULL REFERENCES expense_types(id),
             frequency TEXT NOT NULL CHECK (frequency IN ('weekly','monthly','quarterly','annually')),
-            notes TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
 
@@ -127,7 +126,7 @@ def get_recent_expenses(conn: sqlite3.Connection, limit: int = 10) -> list[Expen
     rows = conn.execute(
         """
         SELECT e.id, e.expense_date, e.amount, e.type_id, e.frequency,
-               e.notes, e.created_at, et.name as type_name
+               e.created_at, et.name as type_name
         FROM expenses e
         JOIN expense_types et ON e.type_id = et.id
         ORDER BY e.created_at DESC
@@ -142,7 +141,6 @@ def get_recent_expenses(conn: sqlite3.Connection, limit: int = 10) -> list[Expen
             amount=Decimal(str(r["amount"])),
             type_id=r["type_id"],
             frequency=r["frequency"],
-            notes=r["notes"],
             created_at=r["created_at"],
             type_name=r["type_name"],
         )
@@ -155,15 +153,14 @@ def insert_expense(conn: sqlite3.Connection, expense: Expense) -> int:
     with conn:
         cursor = conn.execute(
             """
-            INSERT INTO expenses (expense_date, amount, type_id, frequency, notes)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO expenses (expense_date, amount, type_id, frequency)
+            VALUES (?, ?, ?, ?)
             """,
             (
                 expense.expense_date,
                 float(expense.amount),
                 expense.type_id,
                 expense.frequency,
-                expense.notes,
             ),
         )
         return cursor.lastrowid  # type: ignore[return-value]
@@ -175,7 +172,7 @@ def update_expense(conn: sqlite3.Connection, expense: Expense) -> None:
         conn.execute(
             """
             UPDATE expenses
-            SET expense_date = ?, amount = ?, type_id = ?, frequency = ?, notes = ?
+            SET expense_date = ?, amount = ?, type_id = ?, frequency = ?
             WHERE id = ?
             """,
             (
@@ -183,7 +180,6 @@ def update_expense(conn: sqlite3.Connection, expense: Expense) -> None:
                 float(expense.amount),
                 expense.type_id,
                 expense.frequency,
-                expense.notes,
                 expense.id,
             ),
         )

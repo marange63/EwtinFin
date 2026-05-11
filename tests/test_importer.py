@@ -17,12 +17,12 @@ from expense_tracker.importer import (
 )
 
 
-VALID_CSV = """date,amount,type,frequency,notes
-2024-01-15,45.99,Groceries,weekly,Weekly groceries
-2024-01-17,1200.00,Rent/Mortgage,monthly,January rent
-2024-02-01,75.00,Utilities,monthly,Electric bill
-2024-03-10,30.00,Transportation,weekly,Gas
-2024-04-15,100.00,Entertainment,monthly,Concert tickets
+VALID_CSV = """date,amount,type,frequency
+2024-01-15,45.99,Groceries,weekly
+2024-01-17,1200.00,Rent/Mortgage,monthly
+2024-02-01,75.00,Utilities,monthly
+2024-03-10,30.00,Transportation,weekly
+2024-04-15,100.00,Entertainment,monthly
 """
 
 DEFAULT_MAPPING = ColumnMapping(
@@ -30,7 +30,6 @@ DEFAULT_MAPPING = ColumnMapping(
     amount_col="amount",
     type_col="type",
     frequency_col="frequency",
-    notes_col="notes",
 )
 
 
@@ -45,7 +44,7 @@ def test_preview_csv() -> None:
     f = StringIO(VALID_CSV)
     df = preview_csv(f, DEFAULT_MAPPING)
     assert len(df) == 5
-    assert list(df.columns) == ["date", "amount", "type", "frequency", "notes"]
+    assert list(df.columns) == ["date", "amount", "type", "frequency"]
 
 
 # --- Row validation ---
@@ -115,10 +114,10 @@ def test_import_happy_path(conn: sqlite3.Connection) -> None:
 
 
 def test_import_malformed_rows_rejected(conn: sqlite3.Connection) -> None:
-    csv_text = """date,amount,type,frequency,notes
-2024-01-15,45.99,Groceries,weekly,OK
-bad-date,10.00,Groceries,weekly,Bad date
-2024-01-17,-5.00,Groceries,weekly,Negative
+    csv_text = """date,amount,type,frequency
+2024-01-15,45.99,Groceries,weekly
+bad-date,10.00,Groceries,weekly
+2024-01-17,-5.00,Groceries,weekly
 """
     df = _read_csv(csv_text)
     result = import_csv(conn, df, DEFAULT_MAPPING, auto_create_types=False)
@@ -133,8 +132,8 @@ bad-date,10.00,Groceries,weekly,Bad date
 
 
 def test_import_unknown_types_reject(conn: sqlite3.Connection) -> None:
-    csv_text = """date,amount,type,frequency,notes
-2024-01-15,45.99,NewCategory,weekly,
+    csv_text = """date,amount,type,frequency
+2024-01-15,45.99,NewCategory,weekly
 """
     df = _read_csv(csv_text)
     result = import_csv(conn, df, DEFAULT_MAPPING, auto_create_types=False)
@@ -146,9 +145,9 @@ def test_import_unknown_types_reject(conn: sqlite3.Connection) -> None:
 
 
 def test_import_unknown_types_auto_create(conn: sqlite3.Connection) -> None:
-    csv_text = """date,amount,type,frequency,notes
-2024-01-15,45.99,NewCategory,weekly,
-2024-01-16,20.00,AnotherNew,monthly,
+    csv_text = """date,amount,type,frequency
+2024-01-15,45.99,NewCategory,weekly
+2024-01-16,20.00,AnotherNew,monthly
 """
     df = _read_csv(csv_text)
     result = import_csv(conn, df, DEFAULT_MAPPING, auto_create_types=True)
@@ -168,8 +167,8 @@ def test_import_unknown_types_auto_create(conn: sqlite3.Connection) -> None:
 def test_import_rollback_on_failure(conn: sqlite3.Connection) -> None:
     """If an error occurs mid-insert, the entire transaction rolls back."""
     # Insert one valid expense first to verify it's not affected
-    csv_text_good = """date,amount,type,frequency,notes
-2024-01-15,45.99,Groceries,weekly,Pre-existing
+    csv_text_good = """date,amount,type,frequency
+2024-01-15,45.99,Groceries,weekly
 """
     df_good = _read_csv(csv_text_good)
     result_good = import_csv(conn, df_good, DEFAULT_MAPPING, auto_create_types=False)
@@ -177,9 +176,9 @@ def test_import_rollback_on_failure(conn: sqlite3.Connection) -> None:
 
     # Now try importing with a type that doesn't exist in auto-create mode,
     # but sneak in a row with an invalid frequency to trigger a DB constraint error
-    csv_text_bad = """date,amount,type,frequency,notes
-2024-02-01,10.00,Groceries,weekly,OK row
-2024-02-02,20.00,Groceries,badfreq,This will fail at DB level
+    csv_text_bad = """date,amount,type,frequency
+2024-02-01,10.00,Groceries,weekly
+2024-02-02,20.00,Groceries,badfreq
 """
     # We need to bypass validation to test DB-level rollback
     # Let's directly test by inserting with a rigged DataFrame
@@ -200,9 +199,9 @@ def test_import_db_level_rollback(conn: sqlite3.Connection) -> None:
     """Test rollback when a DB constraint fails during insert."""
     # Create a scenario where validation passes but DB insert fails
     # by temporarily breaking the connection after begin
-    csv_text = """date,amount,type,frequency,notes
-2024-01-15,45.99,Groceries,weekly,Row 1
-2024-01-16,20.00,Groceries,monthly,Row 2
+    csv_text = """date,amount,type,frequency
+2024-01-15,45.99,Groceries,weekly
+2024-01-16,20.00,Groceries,monthly
 """
     df = _read_csv(csv_text)
 
@@ -219,15 +218,14 @@ def test_import_db_level_rollback(conn: sqlite3.Connection) -> None:
 
 
 def test_import_custom_column_mapping(conn: sqlite3.Connection) -> None:
-    csv_text = """my_date,my_amount,category,freq,comment
-2024-01-15,45.99,Groceries,weekly,Custom columns
+    csv_text = """my_date,my_amount,category,freq
+2024-01-15,45.99,Groceries,weekly
 """
     mapping = ColumnMapping(
         date_col="my_date",
         amount_col="my_amount",
         type_col="category",
         frequency_col="freq",
-        notes_col="comment",
     )
     df = pd.read_csv(StringIO(csv_text))
     result = import_csv(conn, df, mapping, auto_create_types=False)
