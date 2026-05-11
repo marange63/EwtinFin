@@ -1,0 +1,210 @@
+"""Tests for database schema, seed data, and CRUD operations."""
+
+import sqlite3
+from decimal import Decimal
+
+import pytest
+
+from expense_tracker.db import (
+    delete_expense,
+    delete_type,
+    expense_count_for_type,
+    get_all_types,
+    get_recent_expenses,
+    insert_expense,
+    insert_type,
+    type_has_expenses,
+    update_expense,
+    update_type,
+)
+from expense_tracker.models import Expense, SEED_TYPES
+
+
+# --- Schema & Seed ---
+
+
+def test_tables_exist(conn: sqlite3.Connection) -> None:
+    tables = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
+    ).fetchall()
+    table_names = {r["name"] for r in tables}
+    assert "expense_types" in table_names
+    assert "expenses" in table_names
+
+
+def test_indexes_exist(conn: sqlite3.Connection) -> None:
+    indexes = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='index'"
+    ).fetchall()
+    index_names = {r["name"] for r in indexes}
+    assert "idx_expense_date" in index_names
+    assert "idx_type_id" in index_names
+    assert "idx_frequency" in index_names
+
+
+def test_seed_types(conn: sqlite3.Connection) -> None:
+    types = get_all_types(conn)
+    names = {t.name for t in types}
+    assert len(types) == len(SEED_TYPES)
+    for seed in SEED_TYPES:
+        assert seed in names
+
+
+# --- Expense Types CRUD ---
+
+
+def test_insert_type(conn: sqlite3.Connection) -> None:
+    new_id = insert_type(conn, "Travel", "Work travel expenses")
+    assert new_id is not None
+    types = get_all_types(conn)
+    names = {t.name for t in types}
+    assert "Travel" in names
+
+
+def test_insert_duplicate_type_fails(conn: sqlite3.Connection) -> None:
+    with pytest.raises(sqlite3.IntegrityError):
+        insert_type(conn, "Groceries")
+
+
+def test_update_type(conn: sqlite3.Connection) -> None:
+    types = get_all_types(conn)
+    t = next(t for t in types if t.name == "Other")
+    update_type(conn, t.id, "Miscellaneous", "Catch-all category")  # type: ignore[arg-type]
+    updated = get_all_types(conn)
+    misc = next(u for u in updated if u.id == t.id)
+    assert misc.name == "Miscellaneous"
+    assert misc.description == "Catch-all category"
+
+
+def test_delete_type_success(conn: sqlite3.Connection) -> None:
+    new_id = insert_type(conn, "Temp")
+    delete_type(conn, new_id)
+    names = {t.name for t in get_all_types(conn)}
+    assert "Temp" not in names
+
+
+def test_delete_type_with_expenses_blocked(conn: sqlite3.Connection) -> None:
+    types = get_all_types(conn)
+    t = types[0]
+    insert_expense(
+        conn,
+        Expense(id=None, expense_date="2024-01-01", amount=Decimal("10.00"),
+                type_id=t.id, frequency="monthly"),  # type: ignore[arg-type]
+    )
+    with pytest.raises(ValueError, match="Cannot delete type"):
+        delete_type(conn, t.id)  # type: ignore[arg-type]
+
+
+def test_type_has_expenses(conn: sqlite3.Connection) -> None:
+    types = get_all_types(conn)
+    t = types[0]
+    assert not type_has_expenses(conn, t.id)  # type: ignore[arg-type]
+    insert_expense(
+        conn,
+        Expense(id=None, expense_date="2024-01-01", amount=Decimal("5.00"),
+                type_id=t.id, frequency="weekly"),  # type: ignore[arg-type]
+    )
+    assert type_has_expenses(conn, t.id)  # type: ignore[arg-type]
+
+
+def test_expense_count_for_type(conn: sqlite3.Connection) -> None:
+    types = get_all_types(conn)
+    t = types[0]
+    assert expense_count_for_type(conn, t.id) == 0  # type: ignore[arg-type]
+    for i in range(3):
+        insert_expense(
+            conn,
+            Expense(id=None, expense_date=f"2024-01-0{i+1}", amount=Decimal("10.00"),
+                    type_id=t.id, frequency="monthly"),  # type: ignore[arg-type]
+        )
+    assert expense_count_for_type(conn, t.id) == 3  # type: ignore[arg-type]
+
+
+# --- Expenses CRUD ---
+
+
+def test_insert_expense(conn: sqlite3.Connection) -> None:
+    types = get_all_types(conn)
+    t = types[0]
+    exp_id = insert_expense(
+        conn,
+        Expense(id=None, expense_date="2024-06-15", amount=Decimal("42.50"),
+                type_id=t.id, frequency="monthly", notes="Test"),  # type: ignore[arg-type]
+    )
+    assert exp_id is not None
+    recent = get_recent_expenses(conn, limit=1)
+    assert len(recent) == 1
+    assert recent[0].amount == Decimal("42.5")
+    assert recent[0].type_name == t.name
+
+
+def test_insert_expense_negative_amount_fails(conn: sqlite3.Connection) -> None:
+    types = get_all_types(conn)
+    with pytest.raises(sqlite3.IntegrityError):
+        insert_expense(
+            conn,
+            Expense(id=None, expense_date="2024-01-01", amount=Decimal("-5.00"),
+                    type_id=types[0].id, frequency="monthly"),  # type: ignore[arg-type]
+        )
+
+
+def test_insert_expense_invalid_frequency_fails(conn: sqlite3.Connection) -> None:
+    types = get_all_types(conn)
+    with pytest.raises(sqlite3.IntegrityError):
+        insert_expense(
+            conn,
+            Expense(id=None, expense_date="2024-01-01", amount=Decimal("10.00"),
+                    type_id=types[0].id, frequency="daily"),  # type: ignore[arg-type]
+        )
+
+
+def test_insert_expense_bad_type_id_fails(conn: sqlite3.Connection) -> None:
+    with pytest.raises(sqlite3.IntegrityError):
+        insert_expense(
+            conn,
+            Expense(id=None, expense_date="2024-01-01", amount=Decimal("10.00"),
+                    type_id=9999, frequency="monthly"),
+        )
+
+
+def test_update_expense(conn: sqlite3.Connection) -> None:
+    types = get_all_types(conn)
+    t = types[0]
+    exp_id = insert_expense(
+        conn,
+        Expense(id=None, expense_date="2024-01-01", amount=Decimal("20.00"),
+                type_id=t.id, frequency="monthly"),  # type: ignore[arg-type]
+    )
+    update_expense(
+        conn,
+        Expense(id=exp_id, expense_date="2024-02-01", amount=Decimal("25.00"),
+                type_id=t.id, frequency="quarterly", notes="Updated"),  # type: ignore[arg-type]
+    )
+    recent = get_recent_expenses(conn, limit=1)
+    assert recent[0].amount == Decimal("25.0")
+    assert recent[0].frequency == "quarterly"
+    assert recent[0].notes == "Updated"
+
+
+def test_delete_expense(conn: sqlite3.Connection) -> None:
+    types = get_all_types(conn)
+    exp_id = insert_expense(
+        conn,
+        Expense(id=None, expense_date="2024-01-01", amount=Decimal("10.00"),
+                type_id=types[0].id, frequency="monthly"),  # type: ignore[arg-type]
+    )
+    delete_expense(conn, exp_id)
+    assert len(get_recent_expenses(conn)) == 0
+
+
+def test_get_recent_expenses_limit(conn: sqlite3.Connection) -> None:
+    types = get_all_types(conn)
+    t = types[0]
+    for i in range(15):
+        insert_expense(
+            conn,
+            Expense(id=None, expense_date=f"2024-01-{i+1:02d}", amount=Decimal("10.00"),
+                    type_id=t.id, frequency="monthly"),  # type: ignore[arg-type]
+        )
+    assert len(get_recent_expenses(conn, limit=10)) == 10
+    assert len(get_recent_expenses(conn, limit=5)) == 5

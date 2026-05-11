@@ -1,0 +1,27 @@
+date,amount,type,frequency,notes
+2024-01-05,52.47,Groceries,weekly,Weekly grocery run
+2024-01-15,1450.00,Rent/Mortgage,monthly,January rent
+2024-01-20,125.00,Utilities,monthly,Electric and water
+2024-02-03,45.00,Transportation,weekly,Gas fillup
+2024-02-14,85.00,Dining,monthly,Valentine's dinner
+2024-03-01,1450.00,Rent/Mortgage,monthly,March rent
+2024-03-15,3200.00,Federal Taxes,quarterly,Q1 estimated tax
+2024-04-10,150.00,Healthcare,monthly,Doctor visit copay
+2024-05-01,62.30,Groceries,weekly,Costco run
+2024-06-15,200.00,Entertainment,monthly,Concert tickets
+2024-07-01,1450.00,Rent/Mortgage,monthly,July rent
+2024-07-20,850.00,Insurance,quarterly,Auto insurance Q3
+2024-08-05,14.99,Subscriptions,monthly,Netflix
+2024-09-10,3200.00,Federal Taxes,quarterly,Q3 estimated tax
+2024-10-15,75.00,Transportation,weekly,Uber rides
+2024-11-25,350.00,Groceries,weekly,"Thanksgiving groceries, big haul"
+2024-12-01,1450.00,Rent/Mortgage,monthly,December rent
+2024-12-20,500.00,Entertainment,annually,Holiday party
+2025-01-05,55.00,Groceries,weekly,New Year groceries
+2025-01-15,1500.00,Rent/Mortgage,monthly,January rent (increased)
+2025-02-01,130.00,Utilities,monthly,Winter electric bill
+2025-03-15,3400.00,Federal Taxes,quarterly,Q1 estimated tax 2025
+2025-04-01,0.00,Florida Taxes,annually,No state income tax - tracking
+2025-05-10,42.00,Dining,weekly,Lunch out with team
+2025-06-01,900.00,Insurance,quarterly,Auto insurance Q2 2025
+2025-07-15,1500.00,Rent/Mortgage,monthly,July rent
