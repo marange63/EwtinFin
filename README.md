@@ -59,8 +59,6 @@ date,amount,type,frequency
 - **type**: Must match an existing expense type (or enable auto-create)
 - **frequency**: One of: weekly, monthly, quarterly, annually
 
-A sample CSV is provided at `data/sample_expenses.csv`.
-
 ## Architecture
 
 - `src/expense_tracker/db.py` — Database schema, connection management, and CRUD

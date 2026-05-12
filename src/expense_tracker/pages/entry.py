@@ -18,7 +18,7 @@ with st.form("expense_form", clear_on_submit=True):
 
     with col1:
         expense_date = st.date_input("Date", value=date.today())
-        amount = st.number_input("Amount ($)", min_value=0.0, step=0.01, format="%.2f")
+        amount_str = st.text_input("Amount ($)")
 
     with col2:
         types = get_all_types(conn)
@@ -28,26 +28,41 @@ with st.form("expense_form", clear_on_submit=True):
         freq_display = [f.capitalize() for f in VALID_FREQUENCIES]
         selected_freq = st.selectbox("Frequency", options=freq_display)
 
+    subtype = st.text_input("SubType")
     submitted = st.form_submit_button("Add Expense", use_container_width=True)
 
 if submitted:
-    if amount <= 0:
-        st.error("Amount must be greater than 0.")
-    elif not selected_type:
-        st.error("Please select an expense type.")
+    # Validate amount
+    amount_val = amount_str.strip().replace("$", "").replace(",", "")
+    if not amount_val:
+        st.error("Please enter an amount.")
     else:
-        expense = Expense(
-            id=None,
-            expense_date=expense_date.isoformat(),
-            amount=Decimal(str(amount)),
-            type_id=type_options[selected_type],
-            frequency=selected_freq.lower(),  # type: ignore[union-attr]
-        )
         try:
-            insert_expense(conn, expense)
-            st.success(f"Expense of ${amount:.2f} added successfully!")
-        except Exception as e:
-            st.error(f"Error adding expense: {e}")
+            amount = Decimal(amount_val)
+        except Exception:
+            amount = None
+            st.error(f"Invalid amount: '{amount_str}'")
+
+        if amount is not None and amount == 0:
+            st.error("Amount cannot be zero.")
+        elif amount is not None and not selected_type:
+            st.error("Please select an expense type.")
+        elif amount is not None and not subtype:
+            st.error("Please enter a subtype.")
+        elif amount is not None:
+            expense = Expense(
+                id=None,
+                expense_date=expense_date.isoformat(),
+                amount=amount,
+                type_id=type_options[selected_type],
+                frequency=selected_freq.lower(),  # type: ignore[union-attr]
+                subtype=subtype,
+            )
+            try:
+                insert_expense(conn, expense)
+                st.success(f"Expense of ${amount:.2f} added successfully!")
+            except Exception as e:
+                st.error(f"Error adding expense: {e}")
 
 # Show recent expenses
 st.subheader("Recent Expenses")
@@ -59,6 +74,7 @@ if recent:
             "Amount": f"${e.amount:.2f}",
             "Type": e.type_name,
             "Frequency": e.frequency.capitalize(),
+            "SubType": e.subtype,
         }
         for e in recent
     ]

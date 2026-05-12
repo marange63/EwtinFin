@@ -51,12 +51,17 @@ with st.expander("Filters", expanded=True):
 
 # --- Grouping ---
 st.subheader("Grouping")
-available_dimensions = ["Type", "Frequency", "Month", "Quarter", "Year"]
-selected_dimensions = st.multiselect(
-    "Group by (order matters)",
-    options=available_dimensions,
-    default=[],
-)
+detail_mode = st.checkbox("Show individual records (Detail)")
+
+available_dimensions = ["Type", "SubType", "Frequency", "Month", "Quarter", "Year"]
+if detail_mode:
+    selected_dimensions: list[str] = []
+else:
+    selected_dimensions = st.multiselect(
+        "Group by (order matters)",
+        options=available_dimensions,
+        default=[],
+    )
 
 # --- Execute ---
 if st.button("Run Report", use_container_width=True):
@@ -71,13 +76,32 @@ if st.button("Run Report", use_container_width=True):
     )
 
     grouping = GroupingConfig(
-        dimensions=[d.lower() for d in selected_dimensions]
+        dimensions=[d.lower() for d in selected_dimensions],
+        detail=detail_mode,
     )
 
     df = execute_report(conn, filters, grouping)
 
     if df.empty:
         st.warning("No data matches the selected filters.")
+    elif detail_mode:
+        display_df = df.copy()
+        if "amount" in display_df.columns:
+            display_df["amount"] = display_df["amount"].apply(lambda x: f"${x:.2f}")
+
+        st.subheader(f"Results ({len(df)} record(s))")
+        st.dataframe(display_df, use_container_width=True, hide_index=True)
+
+        total_sum = Decimal(str(df["amount"].apply(float).sum()))
+        st.markdown(f"**Total:** {len(df)} record(s) | Sum: ${total_sum:.2f}")
+
+        csv_data = df.to_csv(index=False)
+        st.download_button(
+            "Export results to CSV",
+            data=csv_data,
+            file_name="expense_detail.csv",
+            mime="text/csv",
+        )
     else:
         # Format money columns for display
         display_df = df.copy()

@@ -39,9 +39,10 @@ def init_db(conn: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS expenses (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             expense_date DATE NOT NULL,
-            amount REAL NOT NULL CHECK (amount >= 0),
+            amount REAL NOT NULL,
             type_id INTEGER NOT NULL REFERENCES expense_types(id),
-            frequency TEXT NOT NULL CHECK (frequency IN ('weekly','monthly','quarterly','annually')),
+            frequency TEXT NOT NULL CHECK (frequency IN ('weekly','monthly','quarterly','annually','ongoing')),
+            subtype TEXT NOT NULL,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
 
@@ -126,7 +127,7 @@ def get_recent_expenses(conn: sqlite3.Connection, limit: int = 10) -> list[Expen
     rows = conn.execute(
         """
         SELECT e.id, e.expense_date, e.amount, e.type_id, e.frequency,
-               e.created_at, et.name as type_name
+               e.subtype, e.created_at, et.name as type_name
         FROM expenses e
         JOIN expense_types et ON e.type_id = et.id
         ORDER BY e.created_at DESC
@@ -141,6 +142,7 @@ def get_recent_expenses(conn: sqlite3.Connection, limit: int = 10) -> list[Expen
             amount=Decimal(str(r["amount"])),
             type_id=r["type_id"],
             frequency=r["frequency"],
+            subtype=r["subtype"],
             created_at=r["created_at"],
             type_name=r["type_name"],
         )
@@ -153,14 +155,15 @@ def insert_expense(conn: sqlite3.Connection, expense: Expense) -> int:
     with conn:
         cursor = conn.execute(
             """
-            INSERT INTO expenses (expense_date, amount, type_id, frequency)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO expenses (expense_date, amount, type_id, frequency, subtype)
+            VALUES (?, ?, ?, ?, ?)
             """,
             (
                 expense.expense_date,
                 float(expense.amount),
                 expense.type_id,
                 expense.frequency,
+                expense.subtype,
             ),
         )
         return cursor.lastrowid  # type: ignore[return-value]
@@ -172,7 +175,7 @@ def update_expense(conn: sqlite3.Connection, expense: Expense) -> None:
         conn.execute(
             """
             UPDATE expenses
-            SET expense_date = ?, amount = ?, type_id = ?, frequency = ?
+            SET expense_date = ?, amount = ?, type_id = ?, frequency = ?, subtype = ?
             WHERE id = ?
             """,
             (
@@ -180,6 +183,7 @@ def update_expense(conn: sqlite3.Connection, expense: Expense) -> None:
                 float(expense.amount),
                 expense.type_id,
                 expense.frequency,
+                expense.subtype,
                 expense.id,
             ),
         )
@@ -189,3 +193,13 @@ def delete_expense(conn: sqlite3.Connection, expense_id: int) -> None:
     """Delete an expense by ID."""
     with conn:
         conn.execute("DELETE FROM expenses WHERE id = ?", (expense_id,))
+
+
+def delete_expenses_by_date_range(conn: sqlite3.Connection, date_from: str, date_to: str) -> int:
+    """Delete all expenses within a date range (inclusive). Returns count deleted."""
+    with conn:
+        cursor = conn.execute(
+            "DELETE FROM expenses WHERE expense_date >= ? AND expense_date <= ?",
+            (date_from, date_to),
+        )
+        return cursor.rowcount

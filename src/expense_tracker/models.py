@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 
-VALID_FREQUENCIES: tuple[str, ...] = ("weekly", "monthly", "quarterly", "annually")
+VALID_FREQUENCIES: tuple[str, ...] = ("weekly", "monthly", "quarterly", "annually", "ongoing")
 
 SEED_TYPES: list[str] = [
     "Groceries",
@@ -17,7 +17,8 @@ SEED_TYPES: list[str] = [
     "Healthcare",
     "Insurance",
     "Dining",
-    "Subscriptions",
+    "Maintenance/Repair",
+    "Subscription",
     "Other",
 ]
 
@@ -41,5 +42,6 @@ class Expense:
     amount: Decimal
     type_id: int
     frequency: str  # one of VALID_FREQUENCIES
+    subtype: str
     created_at: str | None = None
     type_name: str | None = None  # populated on joined queries

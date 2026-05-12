@@ -47,11 +47,18 @@ if uploaded_file is not None:
             index=min(3, len(columns) - 1),
         )
 
+    subtype_col = st.selectbox(
+        "SubType column",
+        options=columns,
+        index=min(4, len(columns) - 1),
+    )
+
     mapping = ColumnMapping(
         date_col=date_col,
         amount_col=amount_col,
         type_col=type_col,
         frequency_col=frequency_col,
+        subtype_col=subtype_col,
     )
 
     # Preview
@@ -84,6 +91,10 @@ if uploaded_file is not None:
         elif result.success_count > 0:
             st.success(f"Successfully imported {result.success_count} expense(s)!")
 
+        if result.warnings:
+            for warn in result.warnings:
+                st.warning(warn)
+
         if result.created_types:
             st.info(f"Created new types: {', '.join(result.created_types)}")
 
@@ -92,6 +103,6 @@ if uploaded_file is not None:
 else:
     st.info(
         "Upload a CSV file to get started. Expected format:\n\n"
-        "```\ndate,amount,type,frequency\n"
-        "2024-01-15,45.99,Groceries,weekly\n```"
+        "```\ndate,amount,type,frequency,subtype\n"
+        "2024-01-15,45.99,Groceries,weekly,Whole Foods\n```"
     )

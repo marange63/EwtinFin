@@ -21,6 +21,7 @@ class ColumnMapping:
     amount_col: str
     type_col: str
     frequency_col: str
+    subtype_col: str
 
 
 @dataclass
@@ -29,10 +30,16 @@ class ImportResult:
 
     success_count: int = 0
     errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
     created_types: list[str] = field(default_factory=list)
 
 
 DATE_FORMATS: list[str] = ["%Y-%m-%d", "%m/%d/%Y"]
+
+
+def _clean_amount(value: str) -> str:
+    """Strip currency symbols, commas, and whitespace from an amount string."""
+    return value.replace("$", "").replace(",", "").strip()
 
 
 def _parse_date(value: str) -> str | None:
@@ -58,6 +65,7 @@ def preview_csv(file: BinaryIO | StringIO, mapping: ColumnMapping) -> pd.DataFra
         mapping.amount_col: "amount",
         mapping.type_col: "type",
         mapping.frequency_col: "frequency",
+        mapping.subtype_col: "subtype",
     }
     available = {k: v for k, v in cols.items() if k in df.columns}
     return df.rename(columns=available)[list(available.values())]
@@ -81,16 +89,15 @@ def validate_row(
         errors.append(f"{row_label}: invalid date format '{date_val}'")
 
     # Amount
-    amount_val = str(row.get("amount", "")).strip()
+    raw_amount = str(row.get("amount", "")).strip()
+    amount_val = _clean_amount(raw_amount)
     if not amount_val or amount_val == "nan":
         errors.append(f"{row_label}: missing amount")
     else:
         try:
-            amt = Decimal(amount_val)
-            if amt < 0:
-                errors.append(f"{row_label}: negative amount '{amount_val}'")
+            Decimal(amount_val)
         except InvalidOperation:
-            errors.append(f"{row_label}: invalid amount '{amount_val}'")
+            errors.append(f"{row_label}: invalid amount '{raw_amount}'")
 
     # Type
     type_val = str(row.get("type", "")).strip()
@@ -105,6 +112,11 @@ def validate_row(
         errors.append(f"{row_label}: missing frequency")
     elif freq_val not in VALID_FREQUENCIES:
         errors.append(f"{row_label}: invalid frequency '{freq_val}'")
+
+    # SubType
+    subtype_val = str(row.get("subtype", "")).strip()
+    if not subtype_val or subtype_val == "nan":
+        errors.append(f"{row_label}: missing subtype")
 
     return errors
 
@@ -128,6 +140,7 @@ def import_csv(
         mapping.type_col: "type",
         mapping.frequency_col: "frequency",
     }
+    col_map[mapping.subtype_col] = "subtype"
     df = df.rename(columns=col_map)
 
     # Get existing type names
@@ -172,9 +185,16 @@ def import_csv(
         # Insert expenses
         for idx, row in df.iterrows():
             date_str = _parse_date(str(row["date"]).strip())
-            amount = float(Decimal(str(row["amount"]).strip()))
+            amount = float(Decimal(_clean_amount(str(row["amount"]))))
             type_name = str(row["type"]).strip()
             frequency = str(row["frequency"]).strip().lower()
+            subtype = str(row["subtype"]).strip()
+
+            if amount == 0:
+                result.warnings.append(
+                    f"Row {int(idx) + 1}: skipped zero amount for type '{type_name}'"
+                )
+                continue
 
             type_id = type_name_to_id.get(type_name)
             if type_id is None:
@@ -182,10 +202,10 @@ def import_csv(
 
             conn.execute(
                 """
-                INSERT INTO expenses (expense_date, amount, type_id, frequency)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO expenses (expense_date, amount, type_id, frequency, subtype)
+                VALUES (?, ?, ?, ?, ?)
                 """,
-                (date_str, amount, type_id, frequency),
+                (date_str, amount, type_id, frequency, subtype),
             )
             result.success_count += 1
 

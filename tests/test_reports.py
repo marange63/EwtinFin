@@ -21,20 +21,20 @@ def _insert_sample_expenses(conn: sqlite3.Connection) -> None:
     type_map = {t.name: t.id for t in types}
 
     expenses = [
-        ("2024-01-15", "50.00", "Groceries", "weekly"),
-        ("2024-02-20", "1200.00", "Rent/Mortgage", "monthly"),
-        ("2024-03-10", "75.00", "Utilities", "monthly"),
-        ("2024-04-05", "30.00", "Transportation", "weekly"),
-        ("2024-06-15", "100.00", "Entertainment", "monthly"),
-        ("2024-07-01", "5000.00", "Federal Taxes", "quarterly"),
-        ("2024-09-15", "200.00", "Healthcare", "annually"),
-        ("2024-12-25", "45.00", "Dining", "weekly"),
-        ("2025-01-10", "60.00", "Groceries", "weekly"),
-        ("2025-03-15", "1200.00", "Rent/Mortgage", "monthly"),
-        ("2025-06-01", "15.99", "Subscriptions", "monthly"),
-        ("2025-09-20", "500.00", "Insurance", "quarterly"),
+        ("2024-01-15", "50.00", "Groceries", "weekly", "Whole Foods"),
+        ("2024-02-20", "1200.00", "Rent/Mortgage", "monthly", "Main St Apt"),
+        ("2024-03-10", "75.00", "Utilities", "monthly", "Electric"),
+        ("2024-04-05", "30.00", "Transportation", "weekly", "Gas"),
+        ("2024-06-15", "100.00", "Entertainment", "monthly", "Concert"),
+        ("2024-07-01", "5000.00", "Federal Taxes", "quarterly", "Q2 Estimated"),
+        ("2024-09-15", "200.00", "Healthcare", "annually", "Checkup"),
+        ("2024-12-25", "45.00", "Dining", "weekly", "Restaurant"),
+        ("2025-01-10", "60.00", "Groceries", "weekly", "Publix"),
+        ("2025-03-15", "1200.00", "Rent/Mortgage", "monthly", "Main St Apt"),
+        ("2025-06-01", "15.99", "Subscription", "monthly", "Netflix"),
+        ("2025-09-20", "500.00", "Insurance", "quarterly", "Auto"),
     ]
-    for date, amount, type_name, freq in expenses:
+    for date, amount, type_name, freq, subtype in expenses:
         insert_expense(
             conn,
             Expense(
@@ -43,6 +43,7 @@ def _insert_sample_expenses(conn: sqlite3.Connection) -> None:
                 amount=Decimal(amount),
                 type_id=type_map[type_name],
                 frequency=freq,
+                subtype=subtype,
             ),
         )
 
@@ -119,6 +120,13 @@ def test_group_by_type(conn: sqlite3.Connection) -> None:
     assert df["count"].sum() == 12
 
 
+def test_group_by_subtype(conn: sqlite3.Connection) -> None:
+    _insert_sample_expenses(conn)
+    df = execute_report(conn, FilterParams(), GroupingConfig(dimensions=["subtype"]))
+    assert "subtype" in df.columns
+    assert df["count"].sum() == 12
+
+
 def test_group_by_frequency(conn: sqlite3.Connection) -> None:
     _insert_sample_expenses(conn)
     df = execute_report(conn, FilterParams(), GroupingConfig(dimensions=["frequency"]))
@@ -179,6 +187,25 @@ def test_group_year_quarter_type(conn: sqlite3.Connection) -> None:
     assert "quarter" in df.columns
     assert "type" in df.columns
     assert df["count"].sum() == 12
+
+
+# --- Detail mode ---
+
+
+def test_detail_mode_returns_individual_records(conn: sqlite3.Connection) -> None:
+    _insert_sample_expenses(conn)
+    df = execute_report(conn, FilterParams(), GroupingConfig(detail=True))
+    assert len(df) == 12
+    assert list(df.columns) == ["date", "amount", "type", "subtype", "frequency"]
+
+
+def test_detail_mode_with_filters(conn: sqlite3.Connection) -> None:
+    _insert_sample_expenses(conn)
+    filters = FilterParams(date_from="2024-01-01", date_to="2024-06-30")
+    df = execute_report(conn, filters, GroupingConfig(detail=True))
+    assert len(df) == 5
+    assert all(df["date"] >= "2024-01-01")
+    assert all(df["date"] <= "2024-06-30")
 
 
 # --- Invalid grouping ---
