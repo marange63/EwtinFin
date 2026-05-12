@@ -102,6 +102,10 @@ else:
         default=[],
     )
 
+pivot_mode = False
+if not detail_mode and len(selected_dimensions) >= 2:
+    pivot_mode = st.checkbox("Pivot mode")
+
 # --- Execute ---
 if st.button("Run Report", use_container_width=True):
     # Build filter params
@@ -120,16 +124,34 @@ if st.button("Run Report", use_container_width=True):
     )
 
     df = execute_report(conn, filters, grouping)
+    st.session_state["report_df"] = df
+    st.session_state["report_detail"] = detail_mode
+    st.session_state["report_dimensions"] = list(selected_dimensions)
+    st.session_state["report_pivot"] = pivot_mode
+
+# --- Display results from session state ---
+df = st.session_state.get("report_df")
+if df is not None:
+    detail_mode = st.session_state["report_detail"]
+    selected_dimensions = st.session_state["report_dimensions"]
+    pivot_mode = st.session_state["report_pivot"]
 
     if df.empty:
         st.warning("No data matches the selected filters.")
     elif detail_mode:
         display_df = df.copy()
         if "amount" in display_df.columns:
-            display_df["amount"] = display_df["amount"].apply(lambda x: f"${x:,.2f}")
+            display_df["amount"] = display_df["amount"].apply(float)
 
         st.subheader(f"Results ({len(df)} record(s))")
-        st.dataframe(display_df, use_container_width=True, hide_index=True)
+        st.dataframe(
+            display_df,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "amount": st.column_config.NumberColumn(format="$%,.2f"),
+            },
+        )
 
         total_sum = Decimal(str(df["amount"].apply(float).sum()))
         st.markdown(f"**Total:** {len(df)} record(s) | Sum: ${total_sum:,.2f}")
@@ -141,13 +163,85 @@ if st.button("Run Report", use_container_width=True):
             file_name="expense_detail.csv",
             mime="text/csv",
         )
+    elif pivot_mode and len(selected_dimensions) >= 2:
+        # --- Pivot mode ---
+        dims_lower = [d.lower() for d in selected_dimensions]
+        slicer_dims = dims_lower[:-2]
+        row_dim = dims_lower[-2]
+        col_dim = dims_lower[-1]
+
+        pivot_df = df.copy()
+        pivot_df["sum"] = pivot_df["sum"].apply(float)
+
+        # Slicer dropdowns for dimensions before the last two
+        if slicer_dims:
+            st.subheader("Slice by")
+            slicer_cols = st.columns(len(slicer_dims))
+            for i, dim in enumerate(slicer_dims):
+                with slicer_cols[i]:
+                    unique_vals = sorted(pivot_df[dim].unique())
+                    selected_val = st.selectbox(dim.capitalize(), options=unique_vals, key=f"slicer_{dim}")
+                    pivot_df = pivot_df[pivot_df[dim] == selected_val]
+
+        # Build pivot table
+        pivot_table = pivot_df.pivot_table(
+            index=row_dim, columns=col_dim, values="sum",
+            aggfunc="sum", fill_value=0,
+        )
+
+        # Compute row and column totals for sorting
+        row_totals = pivot_table.sum(axis=1)
+        col_totals = pivot_table.sum(axis=0)
+
+        # Sort rows and columns descending by total amount
+        pivot_table = pivot_table.loc[row_totals.sort_values(ascending=False).index]
+        pivot_table = pivot_table[col_totals.sort_values(ascending=False).index]
+
+        # Compute totals for display
+        has_row_totals = len(pivot_table.columns) > 1
+        has_col_totals = len(pivot_table.index) > 1
+
+        # Add row totals as first column (stays visible next to frozen index)
+        if has_row_totals:
+            pivot_table.insert(0, "Total", pivot_table.sum(axis=1))
+
+        # Extract column totals row to display separately (always visible below table)
+        col_totals_row = None
+        if has_col_totals:
+            col_totals_row = pivot_table.sum(axis=0)
+            # If row totals column exists, recompute its value as grand total
+            if has_row_totals:
+                col_totals_row["Total"] = pivot_table.drop(columns=["Total"]).sum().sum()
+
+        # Format main table as currency
+        fmt = lambda v: f"${v:,.2f}"
+        display_pivot = pivot_table.apply(lambda x: x.apply(fmt))
+
+        st.subheader("Pivot Table")
+        st.markdown(f"**Rows:** {row_dim.capitalize()} | **Columns:** {col_dim.capitalize()}")
+        st.dataframe(display_pivot, use_container_width=True)
+
+        # Column totals displayed below the table so they're always visible
+        if col_totals_row is not None:
+            display_totals = col_totals_row.to_frame("Total").T
+            display_totals = display_totals.apply(lambda x: x.apply(fmt))
+            st.dataframe(display_totals, use_container_width=True)
+
+        # CSV Export
+        csv_data = pivot_table.to_csv()
+        st.download_button(
+            "Export pivot to CSV",
+            data=csv_data,
+            file_name="expense_pivot.csv",
+            mime="text/csv",
+        )
     else:
-        # Format money columns for display
+        # --- Flat grouped table ---
         display_df = df.copy()
         money_cols = ["sum", "min", "max", "mean"]
         for col in money_cols:
             if col in display_df.columns:
-                display_df[col] = display_df[col].apply(lambda x: f"${x:,.2f}")
+                display_df[col] = display_df[col].apply(float)
 
         # Grand total row
         if not df.empty and "count" in df.columns:
@@ -157,8 +251,18 @@ if st.button("Run Report", use_container_width=True):
             total_max = Decimal(str(df["max"].apply(float).max()))
             total_mean = Decimal(str(round(df["mean"].apply(float).mean(), 2)))
 
+            money_col_config = {
+                col: st.column_config.NumberColumn(format="$%,.2f")
+                for col in money_cols
+                if col in display_df.columns
+            }
             st.subheader("Results")
-            st.dataframe(display_df, use_container_width=True, hide_index=True)
+            st.dataframe(
+                display_df,
+                use_container_width=True,
+                hide_index=True,
+                column_config=money_col_config,
+            )
 
             st.markdown(
                 f"**Grand Total:** Count: {total_count} | "
