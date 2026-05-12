@@ -1,10 +1,22 @@
 """Query & Reports page."""
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pandas as pd
 import streamlit as st
+
+# CSS to center all dataframe cell text
+st.markdown(
+    """
+    <style>
+    [data-testid="stDataFrame"] td, [data-testid="stDataFrame"] th {
+        text-align: center !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 from expense_tracker.app import _get_db_connection
 from expense_tracker.db import get_all_types
@@ -17,13 +29,40 @@ st.header("Query & Reports")
 
 # --- Filters ---
 with st.expander("Filters", expanded=True):
+    # Date range presets
+    today = date.today()
+    range_option = st.selectbox(
+        "Date range",
+        options=["Year to Date", "Quarter to Date", "Month to Date", "Week to Date", "Custom Range"],
+    )
+
+    if range_option == "Year to Date":
+        date_from = date(today.year, 1, 1)
+        date_to = today
+    elif range_option == "Quarter to Date":
+        quarter_month = ((today.month - 1) // 3) * 3 + 1
+        date_from = date(today.year, quarter_month, 1)
+        date_to = today
+    elif range_option == "Month to Date":
+        date_from = date(today.year, today.month, 1)
+        date_to = today
+    elif range_option == "Week to Date":
+        date_from = today - timedelta(days=today.weekday())
+        date_to = today
+    else:
+        date_from = None
+        date_to = None
+
     col1, col2 = st.columns(2)
 
-    with col1:
-        # Date range - default YTD
-        current_year_start = date(date.today().year, 1, 1)
-        date_from = st.date_input("Start date", value=current_year_start)
-        date_to = st.date_input("End date", value=date.today())
+    if range_option == "Custom Range":
+        with col1:
+            date_from = st.date_input("Start date", value=date(today.year, 1, 1))
+            date_to = st.date_input("End date", value=today)
+    else:
+        with col1:
+            st.text(f"From: {date_from.isoformat()}")
+            st.text(f"To: {date_to.isoformat()}")
 
     with col2:
         amount_min = st.number_input("Min amount ($)", min_value=0.0, value=0.0, step=0.01)
@@ -87,13 +126,13 @@ if st.button("Run Report", use_container_width=True):
     elif detail_mode:
         display_df = df.copy()
         if "amount" in display_df.columns:
-            display_df["amount"] = display_df["amount"].apply(lambda x: f"${x:.2f}")
+            display_df["amount"] = display_df["amount"].apply(lambda x: f"${x:,.2f}")
 
         st.subheader(f"Results ({len(df)} record(s))")
         st.dataframe(display_df, use_container_width=True, hide_index=True)
 
         total_sum = Decimal(str(df["amount"].apply(float).sum()))
-        st.markdown(f"**Total:** {len(df)} record(s) | Sum: ${total_sum:.2f}")
+        st.markdown(f"**Total:** {len(df)} record(s) | Sum: ${total_sum:,.2f}")
 
         csv_data = df.to_csv(index=False)
         st.download_button(
@@ -108,7 +147,7 @@ if st.button("Run Report", use_container_width=True):
         money_cols = ["sum", "min", "max", "mean"]
         for col in money_cols:
             if col in display_df.columns:
-                display_df[col] = display_df[col].apply(lambda x: f"${x:.2f}")
+                display_df[col] = display_df[col].apply(lambda x: f"${x:,.2f}")
 
         # Grand total row
         if not df.empty and "count" in df.columns:
@@ -123,10 +162,10 @@ if st.button("Run Report", use_container_width=True):
 
             st.markdown(
                 f"**Grand Total:** Count: {total_count} | "
-                f"Sum: ${total_sum:.2f} | "
-                f"Min: ${total_min:.2f} | "
-                f"Max: ${total_max:.2f} | "
-                f"Mean: ${total_mean:.2f}"
+                f"Sum: ${total_sum:,.2f} | "
+                f"Min: ${total_min:,.2f} | "
+                f"Max: ${total_max:,.2f} | "
+                f"Mean: ${total_mean:,.2f}"
             )
 
         # Chart
