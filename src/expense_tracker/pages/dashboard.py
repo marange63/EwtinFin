@@ -17,7 +17,13 @@ from expense_tracker.db import (
 
 conn = _get_db_connection()
 
-st.header("Dashboard")
+header_col, refresh_col = st.columns([6, 1])
+with header_col:
+    st.header("Dashboard")
+with refresh_col:
+    st.write("")
+    if st.button("Refresh", use_container_width=True):
+        st.rerun()
 
 today = date.today()
 current_month = today.strftime("%Y-%m")
@@ -87,6 +93,7 @@ if monthly_by_type:
     bars = alt.Chart(type_df).mark_bar(
         stroke="black",
         strokeWidth=2,
+        opacity=0.7,
     ).encode(
         x=alt.X("month:N", title="Month", sort=month_order,
                 axis=alt.Axis(labelFontWeight="bold", titleFontWeight="bold")),

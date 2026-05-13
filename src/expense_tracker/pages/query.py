@@ -42,7 +42,7 @@ def edit_expense_dialog(row_data: dict) -> None:
     orig_frequency = row_data["frequency"]
 
     edit_date = st.date_input("Date", value=date.fromisoformat(orig_date))
-    edit_amount = st.number_input("Amount ($)", value=orig_amount, min_value=0.01, step=0.01, format="%.2f")
+    edit_amount = st.number_input("Amount ($)", value=orig_amount, step=0.01, format="%.2f")
     edit_type = st.selectbox("Type", options=type_names, index=type_names.index(orig_type))
     freq_options = [f.capitalize() for f in VALID_FREQUENCIES]
     edit_frequency = st.selectbox(
@@ -120,9 +120,25 @@ with st.expander("Filters", expanded=True):
             st.text(f"To: {date_to.isoformat()}")
 
     with col2:
-        amount_min = st.number_input("Min amount ($)", min_value=0.0, value=0.0, step=0.01)
-        amount_max = st.number_input("Max amount ($)", min_value=0.0, value=0.0, step=0.01,
-                                     help="Leave at 0 for no upper limit")
+        min_check_col, min_input_col = st.columns([1, 4])
+        with min_check_col:
+            st.write("")
+            st.write("")
+            use_amount_min = st.checkbox("Use", value=False, key="use_amount_min")
+        with min_input_col:
+            amount_min = st.number_input(
+                "Min amount ($)", value=-20000.0, step=0.01, disabled=not use_amount_min,
+            )
+
+        max_check_col, max_input_col = st.columns([1, 4])
+        with max_check_col:
+            st.write("")
+            st.write("")
+            use_amount_max = st.checkbox("Use", value=False, key="use_amount_max")
+        with max_input_col:
+            amount_max = st.number_input(
+                "Max amount ($)", value=20000.0, step=0.01, disabled=not use_amount_max,
+            )
 
     # Type filter
     types = get_all_types(conn)
@@ -181,8 +197,8 @@ if st.button("Run Report", use_container_width=True):
     filters = FilterParams(
         date_from=date_from.isoformat() if date_from else None,
         date_to=date_to.isoformat() if date_to else None,
-        amount_min=Decimal(str(amount_min)) if amount_min > 0 else None,
-        amount_max=Decimal(str(amount_max)) if amount_max > 0 else None,
+        amount_min=Decimal(str(amount_min)) if use_amount_min else None,
+        amount_max=Decimal(str(amount_max)) if use_amount_max else None,
         type_ids=[type_options[n] for n in selected_types] if selected_types else None,
         frequencies=[f.lower() for f in selected_freqs] if selected_freqs else None,
         subtype=subtype_filter.strip() or None,
@@ -335,11 +351,20 @@ if df is not None:
         else:
             chart_df = pivot_df[[row_dim, col_dim, "sum"]].copy()
 
-            # Sort orders matching the table (descending by total)
+            # Date dims (month/quarter/year) sort chronologically; others by total desc
+            date_dims = {"month", "quarter", "year"}
             row_totals_chart = chart_df.groupby(row_dim)["sum"].sum()
             col_totals_chart = chart_df.groupby(col_dim)["sum"].sum()
-            row_order = list(row_totals_chart.sort_values(ascending=False).index)
-            col_order = list(col_totals_chart.sort_values(ascending=False).index)
+            row_order = (
+                sorted(row_totals_chart.index)
+                if row_dim in date_dims
+                else list(row_totals_chart.sort_values(ascending=False).index)
+            )
+            col_order = (
+                sorted(col_totals_chart.index)
+                if col_dim in date_dims
+                else list(col_totals_chart.sort_values(ascending=False).index)
+            )
 
             # Segment labels: top 8 by amount within row AND >= 2% of the row total
             chart_df["row_total"] = chart_df[row_dim].map(row_totals_chart)
