@@ -266,6 +266,28 @@ def get_monthly_totals(conn: sqlite3.Connection, months: int = 12) -> list[dict]
     return [{"month": r["month"], "total": Decimal(str(r["total"]))} for r in rows]
 
 
+def get_monthly_totals_by_type(conn: sqlite3.Connection, months: int = 12) -> list[dict]:
+    """Return spending per month broken down by expense type."""
+    cutoff = (date.today().replace(day=1) - timedelta(days=(months - 1) * 30)).replace(day=1)
+    rows = conn.execute(
+        """
+        SELECT strftime('%Y-%m', e.expense_date) AS month,
+               et.name AS type_name,
+               SUM(e.amount) AS total
+        FROM expenses e
+        JOIN expense_types et ON e.type_id = et.id
+        WHERE e.expense_date >= ?
+        GROUP BY month, et.name
+        ORDER BY month, et.name
+        """,
+        (cutoff.isoformat(),),
+    ).fetchall()
+    return [
+        {"month": r["month"], "type": r["type_name"], "total": float(r["total"])}
+        for r in rows
+    ]
+
+
 def get_month_total(conn: sqlite3.Connection, year_month: str) -> Decimal:
     """Return total spending for a given YYYY-MM month string."""
     row = conn.execute(

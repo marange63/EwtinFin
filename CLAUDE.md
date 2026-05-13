@@ -8,6 +8,7 @@ Local desktop expense tracking app built with Python, Streamlit, and SQLite.
 - **Streamlit 1.57** - UI framework (multi-page app via `st.navigation`, `@st.dialog` for modals)
 - **SQLite** - Database with WAL mode + FK enforcement, stored at `data/expenses.db`
 - **Pandas** - CSV import, report DataFrames, and pivot tables
+- **openpyxl** - Excel export from Query & Reports
 - **Decimal** - Money precision in Python layer
 
 ## Project Structure
@@ -15,17 +16,18 @@ Local desktop expense tracking app built with Python, Streamlit, and SQLite.
 src/expense_tracker/
   app.py          - Streamlit entry point, page navigation
   models.py       - Dataclasses (Expense, ExpenseType) and constants
-  db.py           - Schema, connection, CRUD operations
+  db.py           - Schema, connection, CRUD, dashboard queries, backup/restore
   reports.py      - Parameterized query builder, report aggregation
   importer.py     - CSV import with validation, transactional safety
   pages/
-    entry.py      - Expense entry form
+    dashboard.py  - Dashboard landing page with metrics and trend chart
+    entry.py      - Expense entry form with subtype autocomplete and duplicate detection
     types.py      - Expense type management (add/edit/delete)
-    query.py      - Query & Reports: flat/pivot views, inline row editing via @st.dialog
+    query.py      - Query & Reports: flat/pivot views, inline editing, CSV/Excel export
     import_csv.py - CSV file import
-    admin.py      - Admin utilities
+    admin.py      - Admin utilities, database backup/restore
 tests/            - Pytest tests with in-memory SQLite fixture
-data/             - SQLite DB and sample CSV
+data/             - SQLite DB, sample CSV, and backups/
 launch.bat        - Double-click launcher (works from desktop shortcut)
 ```
 
@@ -53,12 +55,30 @@ pip install -e ".[dev]"
 - Money columns use `st.column_config.NumberColumn(format="$%,.2f")` to keep numeric sorting
 - Report results stored in `st.session_state` so pivot slicers and edit dialogs survive reruns
 
+## Dashboard
+- Default landing page showing at-a-glance spending summary
+- **Metrics row**: Current month total (with delta vs previous month, red for increases), previous month total, expense count this month
+- **Top categories**: Top 5 spending categories for the current month
+- **Monthly trend**: Bar chart of spending over the last 12 months
+- Dashboard query functions in `db.py`: `get_month_total`, `get_month_expense_count`, `get_monthly_totals`, `get_top_categories`
+
+## Expense Entry Features
+- **Subtype autocomplete**: Selectbox populated with all previously-used subtypes (via `get_distinct_subtypes`); "-- Enter new --" option reveals a text input for new values; falls back to plain text input when no subtypes exist yet
+- **Duplicate detection**: Before inserting, checks for existing expenses with the same date, amount, and type (via `find_duplicates`); if found, shows a warning with the matches and "Submit Anyway" / "Cancel" buttons using `st.session_state`
+
 ## Query & Reports Features
-- **Filters**: Date range (presets + custom), amount range, type, frequency, subtype (LIKE match)
+- **Filters**: Date range (presets + custom), amount range, type, frequency, subtype (selectbox from existing subtypes + custom LIKE filter)
 - **Grouping**: Multi-dimension GROUP BY with order preserved; available: Type, SubType, Frequency, Month, Quarter, Year
 - **Flat table**: Aggregated results with count/sum/min/max/mean and grand totals
 - **Pivot mode**: Toggle for 2+ dimensions; last two become row/column axes, preceding dimensions become slicer dropdowns; rows/columns sorted descending by total; totals row displayed separately for scroll visibility
 - **Detail mode**: Individual records with single-row selection; clicking a row opens `@st.dialog` edit panel with commit/cancel; commit disabled until a field changes
+- **Export**: CSV and Excel (openpyxl) download buttons in all three display modes
+
+## Admin Features
+- **Delete by date range**: Preview count, checkbox confirmation, then delete
+- **Database backup**: Creates timestamped copy in `data/backups/` after WAL checkpoint (`PRAGMA wal_checkpoint(TRUNCATE)`)
+- **Backup list**: Shows all backups with filename, date, and size
+- **Restore**: Per-backup restore button opens `@st.dialog` confirmation; restores by copying backup over DB, then clears `st.cache_resource` to force reconnection
 
 ## Database Schema
 - **expense_types**: `id`, `name` (unique), `description`, `created_at`
@@ -67,4 +87,5 @@ pip install -e ".[dev]"
 
 ## Testing
 - Tests use an in-memory SQLite database via the `conn` fixture in `tests/conftest.py`
-- Test files: `test_db.py`, `test_importer.py`, `test_reports.py`
+- Backup tests use `tmp_path` fixture with real file-backed SQLite (not in-memory)
+- Test files: `test_db.py`, `test_importer.py`, `test_reports.py`, `test_dashboard.py`, `test_backup.py`

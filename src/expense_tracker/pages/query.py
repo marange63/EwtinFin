@@ -313,8 +313,8 @@ if df is not None:
             if has_row_totals:
                 col_totals_row["Total"] = pivot_table.drop(columns=["Total"]).sum().sum()
 
-        # Format main table as currency
-        fmt = lambda v: f"${v:,.2f}"
+        # Format main table as currency (zeros display as blank)
+        fmt = lambda v: f"${v:,.2f}" if v != 0 else ""
         display_pivot = pivot_table.apply(lambda x: x.apply(fmt))
 
         st.subheader("Pivot Table")
