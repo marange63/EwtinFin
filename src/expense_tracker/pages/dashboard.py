@@ -54,25 +54,6 @@ with col3:
 with col4:
     st.metric("Expenses This Month", current_count)
 
-# --- Top Categories ---
-st.subheader("Top Categories This Month")
-top_cats = get_top_categories(conn, current_month)
-if top_cats:
-    cat_data = [
-        {"Category": c["type_name"], "Amount": float(c["total"])}
-        for c in top_cats
-    ]
-    st.dataframe(
-        cat_data,
-        use_container_width=True,
-        hide_index=True,
-        column_config={
-            "Amount": st.column_config.NumberColumn(format="$%,.2f"),
-        },
-    )
-else:
-    st.info("No expenses recorded this month.")
-
 # --- Monthly Trend ---
 st.subheader("Monthly Trend (12 Months)")
 monthly_by_type = get_monthly_totals_by_type(conn, months=12)
@@ -172,3 +153,22 @@ if monthly_by_type:
     st.altair_chart(chart, use_container_width=True)
 else:
     st.info("No expense data available yet.")
+
+# --- Top Categories ---
+st.subheader("Top Categories This Month")
+top_cats = get_top_categories(conn, current_month)
+if top_cats:
+    cat_data = [
+        {"Category": c["type_name"], "Amount": float(c["total"])}
+        for c in top_cats
+    ]
+    st.dataframe(
+        cat_data,
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "Amount": st.column_config.NumberColumn(format="$%,.2f"),
+        },
+    )
+else:
+    st.info("No expenses recorded this month.")
