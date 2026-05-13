@@ -8,6 +8,7 @@ Local desktop expense tracking app built with Python, Streamlit, and SQLite.
 - **Streamlit 1.57** - UI framework (multi-page app via `st.navigation`, `@st.dialog` for modals)
 - **SQLite** - Database with WAL mode + FK enforcement, stored at `data/expenses.db`
 - **Pandas** - CSV import, report DataFrames, and pivot tables
+- **Altair** - Stacked bar chart on the dashboard with custom segment/total labels and an average line
 - **openpyxl** - Excel export from Query & Reports
 - **Decimal** - Money precision in Python layer
 
@@ -57,21 +58,22 @@ pip install -e ".[dev]"
 
 ## Dashboard
 - Default landing page showing at-a-glance spending summary
-- **Metrics row**: Current month total (with delta vs previous month, red for increases), previous month total, expense count this month
-- **Top categories**: Top 5 spending categories for the current month
-- **Monthly trend**: Bar chart of spending over the last 12 months
-- Dashboard query functions in `db.py`: `get_month_total`, `get_month_expense_count`, `get_monthly_totals`, `get_top_categories`
+- **Metrics row (4 columns)**: Current month total (with delta vs previous month, red for increases), previous month total, monthly average across completed months, expense count this month
+- **Monthly trend**: Altair stacked bar chart of the last 12 months, segmented by expense type. Stack order is by overall type total (largest at bottom). Each segment is labeled with its type name when it ranks in the top 8 for that month AND is at least 2% of the month total. Each bar has a bold dollar total above it, and a horizontal dashed average line (across completed months only) is overlaid with a label
+- **Top categories**: Top 5 spending categories for the current month, displayed below the chart
+- Dashboard query functions in `db.py`: `get_month_total`, `get_month_expense_count`, `get_monthly_totals`, `get_monthly_totals_by_type`, `get_top_categories`
 
 ## Expense Entry Features
 - **Subtype autocomplete**: Selectbox populated with all previously-used subtypes (via `get_distinct_subtypes`); "-- Enter new --" option reveals a text input for new values; falls back to plain text input when no subtypes exist yet
 - **Duplicate detection**: Before inserting, checks for existing expenses with the same date, amount, and type (via `find_duplicates`); if found, shows a warning with the matches and "Submit Anyway" / "Cancel" buttons using `st.session_state`
 
 ## Query & Reports Features
-- **Filters**: Date range (presets + custom), amount range, type, frequency, subtype (selectbox from existing subtypes + custom LIKE filter)
+- **Filters**: Date range (YTD / QTD / MTD / WTD presets + custom), amount range, type, frequency, subtype (selectbox from existing subtypes + "-- Custom filter --" text input)
 - **Grouping**: Multi-dimension GROUP BY with order preserved; available: Type, SubType, Frequency, Month, Quarter, Year
-- **Flat table**: Aggregated results with count/sum/min/max/mean and grand totals
-- **Pivot mode**: Toggle for 2+ dimensions; last two become row/column axes, preceding dimensions become slicer dropdowns; rows/columns sorted descending by total; totals row displayed separately for scroll visibility
-- **Detail mode**: Individual records with single-row selection; clicking a row opens `@st.dialog` edit panel with commit/cancel; commit disabled until a field changes
+- **Flat table**: Aggregated results with count/sum/min/max/mean and a grand-total line; followed by a chart driven by the first grouping dimension (line chart for Month/Quarter/Year, bar chart otherwise)
+- **Pivot mode**: Toggle for 2+ dimensions; last two become row/column axes, preceding dimensions become slicer dropdowns; rows/columns sorted descending by total; a row-total column is inserted as the first column and a column-totals row is rendered as a separate dataframe below the main table so it stays visible while scrolling; zero values display as blank. Followed by an Altair stacked-bar chart (rows on x-axis, column dim as colored segments, sorted to match the table, with row-total labels above each bar and segment labels for the largest stacks) that respects all slicer selections
+- **Detail mode**: Individual records with single-row selection; clicking a row opens `@st.dialog` edit panel with commit/cancel; commit disabled until a field changes; on commit the cached report DataFrame is cleared so the table reflects the edit
+- **Centered cells**: A page-level CSS block centers all dataframe cell and header text
 - **Export**: CSV and Excel (openpyxl) download buttons in all three display modes
 
 ## Admin Features

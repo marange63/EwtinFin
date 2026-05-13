@@ -4,6 +4,7 @@ import io
 from datetime import date, timedelta
 from decimal import Decimal
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -326,6 +327,86 @@ if df is not None:
             display_totals = col_totals_row.to_frame("Total").T
             display_totals = display_totals.apply(lambda x: x.apply(fmt))
             st.dataframe(display_totals, use_container_width=True)
+
+        # --- Chart ---
+        st.subheader("Chart")
+        if pivot_df.empty:
+            st.info("No data for the selected slicer values.")
+        else:
+            chart_df = pivot_df[[row_dim, col_dim, "sum"]].copy()
+
+            # Sort orders matching the table (descending by total)
+            row_totals_chart = chart_df.groupby(row_dim)["sum"].sum()
+            col_totals_chart = chart_df.groupby(col_dim)["sum"].sum()
+            row_order = list(row_totals_chart.sort_values(ascending=False).index)
+            col_order = list(col_totals_chart.sort_values(ascending=False).index)
+
+            # Segment labels: top 8 by amount within row AND >= 2% of the row total
+            chart_df["row_total"] = chart_df[row_dim].map(row_totals_chart)
+            chart_df["pct"] = chart_df["sum"] / chart_df["row_total"]
+            chart_df["rank"] = chart_df.groupby(row_dim)["sum"].rank(
+                ascending=False, method="first"
+            )
+            chart_df["segment_label"] = chart_df.apply(
+                lambda r: str(r[col_dim]) if r["rank"] <= 8 and r["pct"] >= 0.02 else "",
+                axis=1,
+            )
+
+            # Stack order matches col_order so cumsum/midpoints line up with Altair
+            chart_df["col_sort"] = chart_df[col_dim].map(
+                {c: i for i, c in enumerate(col_order)}
+            )
+            chart_df = chart_df.sort_values([row_dim, "col_sort"]).reset_index(drop=True)
+            chart_df["y_top"] = chart_df.groupby(row_dim)["sum"].cumsum()
+            chart_df["y_mid"] = chart_df["y_top"] - chart_df["sum"] / 2
+
+            bars = alt.Chart(chart_df).mark_bar(
+                stroke="black",
+                strokeWidth=1,
+            ).encode(
+                x=alt.X(f"{row_dim}:N", title=row_dim.capitalize(), sort=row_order,
+                        axis=alt.Axis(labelFontWeight="bold", titleFontWeight="bold")),
+                y=alt.Y("sum:Q", title="Total ($)", stack="zero",
+                        axis=alt.Axis(labelFontWeight="bold", titleFontWeight="bold"),
+                        scale=alt.Scale(padding=20)),
+                color=alt.Color(f"{col_dim}:N", title=col_dim.capitalize(), sort=col_order,
+                                legend=alt.Legend(titleFontWeight="bold",
+                                                  labelFontWeight="bold")),
+                order=alt.Order("col_sort:Q"),
+            )
+
+            segment_labels = alt.Chart(chart_df).mark_text(
+                fontWeight="bold",
+                fontSize=11,
+                color="black",
+            ).encode(
+                x=alt.X(f"{row_dim}:N", sort=row_order),
+                y=alt.Y("y_mid:Q", title=""),
+                text="segment_label:N",
+            )
+
+            row_totals_df = row_totals_chart.reset_index()
+            row_totals_df.columns = [row_dim, "total"]
+            row_totals_df["label"] = row_totals_df["total"].apply(lambda v: f"${v:,.0f}")
+
+            top_labels = alt.Chart(row_totals_df).mark_text(
+                dy=-10,
+                fontWeight="bold",
+                fontSize=16,
+            ).encode(
+                x=alt.X(f"{row_dim}:N", sort=row_order),
+                y=alt.Y("total:Q"),
+                text="label:N",
+            )
+
+            chart = (bars + segment_labels + top_labels).properties(
+                height=1000,
+            ).configure_view(
+                stroke="black",
+                strokeWidth=2,
+            )
+
+            st.altair_chart(chart, use_container_width=True)
 
         # Export
         csv_data = pivot_table.to_csv()
