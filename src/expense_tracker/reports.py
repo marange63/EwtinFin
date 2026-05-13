@@ -43,6 +43,7 @@ class FilterParams:
     amount_max: Decimal | None = None
     type_ids: list[int] | None = None
     frequencies: list[str] | None = None
+    subtype: str | None = None
 
 
 @dataclass
@@ -78,6 +79,9 @@ def _build_where(filters: FilterParams) -> tuple[list[str], list]:
         placeholders = ",".join("?" * len(filters.frequencies))
         where_clauses.append(f"e.frequency IN ({placeholders})")
         params.extend(filters.frequencies)
+    if filters.subtype:
+        where_clauses.append("e.subtype LIKE ?")
+        params.append(f"%{filters.subtype}%")
 
     return where_clauses, params
 
@@ -93,8 +97,8 @@ def build_query(
 
     if grouping.detail:
         sql = (
-            "SELECT e.expense_date AS date, e.amount, et.name AS type, "
-            "e.subtype, e.frequency "
+            "SELECT e.id, e.expense_date AS date, e.amount, e.type_id, "
+            "et.name AS type, e.subtype, e.frequency "
             "FROM expenses e JOIN expense_types et ON e.type_id = et.id"
         )
         if where_clauses:

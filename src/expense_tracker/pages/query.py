@@ -19,11 +19,64 @@ st.markdown(
 )
 
 from expense_tracker.app import _get_db_connection
-from expense_tracker.db import get_all_types
-from expense_tracker.models import VALID_FREQUENCIES
+from expense_tracker.db import get_all_types, update_expense
+from expense_tracker.models import Expense, VALID_FREQUENCIES
 from expense_tracker.reports import FilterParams, GroupingConfig, execute_report
 
 conn = _get_db_connection()
+
+
+@st.dialog("Edit Expense")
+def edit_expense_dialog(row_data: dict) -> None:
+    """Modal dialog for editing an expense record."""
+    types = get_all_types(conn)
+    type_options = {t.name: t.id for t in types}
+    type_names = list(type_options.keys())
+
+    orig_date = row_data["date"]
+    orig_amount = float(row_data["amount"])
+    orig_type = row_data["type"]
+    orig_subtype = row_data["subtype"]
+    orig_frequency = row_data["frequency"]
+
+    edit_date = st.date_input("Date", value=date.fromisoformat(orig_date))
+    edit_amount = st.number_input("Amount ($)", value=orig_amount, min_value=0.01, step=0.01, format="%.2f")
+    edit_type = st.selectbox("Type", options=type_names, index=type_names.index(orig_type))
+    freq_options = [f.capitalize() for f in VALID_FREQUENCIES]
+    edit_frequency = st.selectbox(
+        "Frequency", options=freq_options,
+        index=freq_options.index(orig_frequency.capitalize()),
+    )
+    edit_subtype = st.text_input("SubType", value=orig_subtype)
+
+    has_changes = (
+        edit_date.isoformat() != orig_date
+        or edit_amount != orig_amount
+        or edit_type != orig_type
+        or edit_subtype != orig_subtype
+        or edit_frequency.lower() != orig_frequency.lower()
+    )
+
+    col1, col2 = st.columns(2)
+    with col1:
+        if st.button("Commit", disabled=not has_changes, use_container_width=True, type="primary"):
+            expense = Expense(
+                id=int(row_data["id"]),
+                expense_date=edit_date.isoformat(),
+                amount=Decimal(str(edit_amount)),
+                type_id=type_options[edit_type],
+                frequency=edit_frequency.lower(),
+                subtype=edit_subtype,
+            )
+            update_expense(conn, expense)
+            del st.session_state["report_df"]
+            st.session_state["edit_dismissed"] = True
+            st.rerun()
+    with col2:
+        if st.button("Cancel", use_container_width=True):
+            st.session_state["edit_dismissed"] = True
+            st.rerun()
+
 
 st.header("Query & Reports")
 
@@ -88,6 +141,9 @@ with st.expander("Filters", expanded=True):
             options=[f.capitalize() for f in VALID_FREQUENCIES],
         )
 
+    # Subtype filter
+    subtype_filter = st.text_input("SubType filter", value="", help="Leave blank for all subtypes")
+
 # --- Grouping ---
 st.subheader("Grouping")
 detail_mode = st.checkbox("Show individual records (Detail)")
@@ -116,6 +172,7 @@ if st.button("Run Report", use_container_width=True):
         amount_max=Decimal(str(amount_max)) if amount_max > 0 else None,
         type_ids=[type_options[n] for n in selected_types] if selected_types else None,
         frequencies=[f.lower() for f in selected_freqs] if selected_freqs else None,
+        subtype=subtype_filter.strip() or None,
     )
 
     grouping = GroupingConfig(
@@ -144,14 +201,31 @@ if df is not None:
             display_df["amount"] = display_df["amount"].apply(float)
 
         st.subheader(f"Results ({len(df)} record(s))")
-        st.dataframe(
+        st.caption("Click a row to edit")
+        # Clear selection if dialog was dismissed
+        if st.session_state.pop("edit_dismissed", False):
+            st.session_state["detail_table"] = {"selection": {"rows": [], "columns": []}}
+
+        event = st.dataframe(
             display_df,
             use_container_width=True,
             hide_index=True,
+            on_select="rerun",
+            selection_mode="single-row",
+            key="detail_table",
             column_config={
+                "id": None,
+                "type_id": None,
                 "amount": st.column_config.NumberColumn(format="$%,.2f"),
             },
         )
+
+        # Open edit dialog when a row is selected
+        selected_rows = event.selection.rows
+        if selected_rows:
+            row_idx = selected_rows[0]
+            row_data = df.iloc[row_idx].to_dict()
+            edit_expense_dialog(row_data)
 
         total_sum = Decimal(str(df["amount"].apply(float).sum()))
         st.markdown(f"**Total:** {len(df)} record(s) | Sum: ${total_sum:,.2f}")

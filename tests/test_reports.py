@@ -196,7 +196,7 @@ def test_detail_mode_returns_individual_records(conn: sqlite3.Connection) -> Non
     _insert_sample_expenses(conn)
     df = execute_report(conn, FilterParams(), GroupingConfig(detail=True))
     assert len(df) == 12
-    assert list(df.columns) == ["date", "amount", "type", "subtype", "frequency"]
+    assert list(df.columns) == ["id", "date", "amount", "type_id", "type", "subtype", "frequency"]
 
 
 def test_detail_mode_with_filters(conn: sqlite3.Connection) -> None:
