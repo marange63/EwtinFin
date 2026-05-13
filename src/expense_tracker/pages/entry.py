@@ -6,7 +6,13 @@ from decimal import Decimal
 import streamlit as st
 
 from expense_tracker.app import _get_db_connection
-from expense_tracker.db import get_all_types, get_recent_expenses, insert_expense
+from expense_tracker.db import (
+    find_duplicates,
+    get_all_types,
+    get_distinct_subtypes,
+    get_recent_expenses,
+    insert_expense,
+)
 from expense_tracker.models import Expense, VALID_FREQUENCIES
 
 conn = _get_db_connection()
@@ -28,7 +34,20 @@ with st.form("expense_form", clear_on_submit=True):
         freq_display = [f.capitalize() for f in VALID_FREQUENCIES]
         selected_freq = st.selectbox("Frequency", options=freq_display)
 
-    subtype = st.text_input("SubType")
+    # Subtype with autocomplete from previously used values
+    existing_subtypes = get_distinct_subtypes(conn)
+    if existing_subtypes:
+        subtype_options = existing_subtypes + ["-- Enter new --"]
+        selected_subtype = st.selectbox(
+            "SubType", options=subtype_options, index=len(subtype_options) - 1
+        )
+        if selected_subtype == "-- Enter new --":
+            subtype = st.text_input("New SubType")
+        else:
+            subtype = selected_subtype
+    else:
+        subtype = st.text_input("SubType")
+
     submitted = st.form_submit_button("Add Expense", use_container_width=True)
 
 if submitted:
@@ -58,11 +77,56 @@ if submitted:
                 frequency=selected_freq.lower(),  # type: ignore[union-attr]
                 subtype=subtype,
             )
+            # Check for duplicates before inserting
+            dupes = find_duplicates(
+                conn, expense.expense_date, expense.amount, expense.type_id
+            )
+            if dupes:
+                st.session_state["pending_expense"] = expense
+                st.session_state["duplicate_matches"] = dupes
+            else:
+                try:
+                    insert_expense(conn, expense)
+                    st.success(f"Expense of ${amount:.2f} added successfully!")
+                except Exception as e:
+                    st.error(f"Error adding expense: {e}")
+
+# Duplicate warning flow
+if "pending_expense" in st.session_state:
+    dupes = st.session_state["duplicate_matches"]
+    st.warning(
+        f"Found {len(dupes)} potential duplicate(s) with the same date, amount, and type:"
+    )
+    dupe_data = [
+        {
+            "Date": d.expense_date,
+            "Amount": f"${d.amount:.2f}",
+            "Type": d.type_name,
+            "Frequency": d.frequency.capitalize(),
+            "SubType": d.subtype,
+        }
+        for d in dupes
+    ]
+    st.dataframe(dupe_data, use_container_width=True, hide_index=True)
+
+    col1, col2 = st.columns(2)
+    with col1:
+        if st.button("Submit Anyway", use_container_width=True):
             try:
-                insert_expense(conn, expense)
-                st.success(f"Expense of ${amount:.2f} added successfully!")
+                insert_expense(conn, st.session_state["pending_expense"])
+                st.success(
+                    f"Expense of ${st.session_state['pending_expense'].amount:.2f} added successfully!"
+                )
             except Exception as e:
                 st.error(f"Error adding expense: {e}")
+            del st.session_state["pending_expense"]
+            del st.session_state["duplicate_matches"]
+            st.rerun()
+    with col2:
+        if st.button("Cancel", use_container_width=True):
+            del st.session_state["pending_expense"]
+            del st.session_state["duplicate_matches"]
+            st.rerun()
 
 # Show recent expenses
 st.subheader("Recent Expenses")

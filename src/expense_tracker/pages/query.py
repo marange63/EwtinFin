@@ -1,5 +1,6 @@
 """Query & Reports page."""
 
+import io
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -19,7 +20,7 @@ st.markdown(
 )
 
 from expense_tracker.app import _get_db_connection
-from expense_tracker.db import get_all_types, update_expense
+from expense_tracker.db import get_all_types, get_distinct_subtypes, update_expense
 from expense_tracker.models import Expense, VALID_FREQUENCIES
 from expense_tracker.reports import FilterParams, GroupingConfig, execute_report
 
@@ -142,7 +143,18 @@ with st.expander("Filters", expanded=True):
         )
 
     # Subtype filter
-    subtype_filter = st.text_input("SubType filter", value="", help="Leave blank for all subtypes")
+    existing_subtypes = get_distinct_subtypes(conn)
+    if existing_subtypes:
+        subtype_options = ["All subtypes"] + existing_subtypes + ["-- Custom filter --"]
+        selected_subtype_filter = st.selectbox("SubType filter", options=subtype_options)
+        if selected_subtype_filter == "All subtypes":
+            subtype_filter = ""
+        elif selected_subtype_filter == "-- Custom filter --":
+            subtype_filter = st.text_input("Custom SubType filter", value="")
+        else:
+            subtype_filter = selected_subtype_filter
+    else:
+        subtype_filter = st.text_input("SubType filter", value="", help="Leave blank for all subtypes")
 
 # --- Grouping ---
 st.subheader("Grouping")
@@ -231,12 +243,26 @@ if df is not None:
         st.markdown(f"**Total:** {len(df)} record(s) | Sum: ${total_sum:,.2f}")
 
         csv_data = df.to_csv(index=False)
-        st.download_button(
-            "Export results to CSV",
-            data=csv_data,
-            file_name="expense_detail.csv",
-            mime="text/csv",
-        )
+        export_col1, export_col2 = st.columns(2)
+        with export_col1:
+            st.download_button(
+                "Export to CSV",
+                data=csv_data,
+                file_name="expense_detail.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+        with export_col2:
+            excel_buf = io.BytesIO()
+            display_df.to_excel(excel_buf, index=False, engine="openpyxl")
+            excel_buf.seek(0)
+            st.download_button(
+                "Export to Excel",
+                data=excel_buf,
+                file_name="expense_detail.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+            )
     elif pivot_mode and len(selected_dimensions) >= 2:
         # --- Pivot mode ---
         dims_lower = [d.lower() for d in selected_dimensions]
@@ -301,14 +327,28 @@ if df is not None:
             display_totals = display_totals.apply(lambda x: x.apply(fmt))
             st.dataframe(display_totals, use_container_width=True)
 
-        # CSV Export
+        # Export
         csv_data = pivot_table.to_csv()
-        st.download_button(
-            "Export pivot to CSV",
-            data=csv_data,
-            file_name="expense_pivot.csv",
-            mime="text/csv",
-        )
+        export_col1, export_col2 = st.columns(2)
+        with export_col1:
+            st.download_button(
+                "Export to CSV",
+                data=csv_data,
+                file_name="expense_pivot.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+        with export_col2:
+            excel_buf = io.BytesIO()
+            pivot_table.to_excel(excel_buf, engine="openpyxl")
+            excel_buf.seek(0)
+            st.download_button(
+                "Export to Excel",
+                data=excel_buf,
+                file_name="expense_pivot.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+            )
     else:
         # --- Flat grouped table ---
         display_df = df.copy()
@@ -362,11 +402,25 @@ if df is not None:
         else:
             st.info("Add grouping dimensions to see a chart.")
 
-        # CSV Export
+        # Export
         csv_data = df.to_csv(index=False)
-        st.download_button(
-            "Export results to CSV",
-            data=csv_data,
-            file_name="expense_report.csv",
-            mime="text/csv",
-        )
+        export_col1, export_col2 = st.columns(2)
+        with export_col1:
+            st.download_button(
+                "Export to CSV",
+                data=csv_data,
+                file_name="expense_report.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+        with export_col2:
+            excel_buf = io.BytesIO()
+            display_df.to_excel(excel_buf, index=False, engine="openpyxl")
+            excel_buf.seek(0)
+            st.download_button(
+                "Export to Excel",
+                data=excel_buf,
+                file_name="expense_report.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+            )

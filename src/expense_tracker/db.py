@@ -1,6 +1,8 @@
 """Database schema, connection management, and CRUD operations."""
 
+import shutil
 import sqlite3
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -203,3 +205,165 @@ def delete_expenses_by_date_range(conn: sqlite3.Connection, date_from: str, date
             (date_from, date_to),
         )
         return cursor.rowcount
+
+
+def get_distinct_subtypes(conn: sqlite3.Connection) -> list[str]:
+    """Return all distinct non-empty subtypes, sorted alphabetically."""
+    rows = conn.execute(
+        "SELECT DISTINCT subtype FROM expenses WHERE subtype != '' ORDER BY subtype"
+    ).fetchall()
+    return [r["subtype"] for r in rows]
+
+
+def find_duplicates(
+    conn: sqlite3.Connection,
+    expense_date: str,
+    amount: Decimal,
+    type_id: int,
+) -> list[Expense]:
+    """Find existing expenses matching date, amount, and type."""
+    rows = conn.execute(
+        """
+        SELECT e.id, e.expense_date, e.amount, e.type_id, e.frequency,
+               e.subtype, e.created_at, et.name as type_name
+        FROM expenses e
+        JOIN expense_types et ON e.type_id = et.id
+        WHERE e.expense_date = ? AND e.amount = ? AND e.type_id = ?
+        """,
+        (expense_date, float(amount), type_id),
+    ).fetchall()
+    return [
+        Expense(
+            id=r["id"],
+            expense_date=r["expense_date"],
+            amount=Decimal(str(r["amount"])),
+            type_id=r["type_id"],
+            frequency=r["frequency"],
+            subtype=r["subtype"],
+            created_at=r["created_at"],
+            type_name=r["type_name"],
+        )
+        for r in rows
+    ]
+
+
+# --- Dashboard queries ---
+
+
+def get_monthly_totals(conn: sqlite3.Connection, months: int = 12) -> list[dict]:
+    """Return total spending per month for the last N months."""
+    cutoff = (date.today().replace(day=1) - timedelta(days=(months - 1) * 30)).replace(day=1)
+    rows = conn.execute(
+        """
+        SELECT strftime('%Y-%m', expense_date) AS month, SUM(amount) AS total
+        FROM expenses
+        WHERE expense_date >= ?
+        GROUP BY month
+        ORDER BY month
+        """,
+        (cutoff.isoformat(),),
+    ).fetchall()
+    return [{"month": r["month"], "total": Decimal(str(r["total"]))} for r in rows]
+
+
+def get_month_total(conn: sqlite3.Connection, year_month: str) -> Decimal:
+    """Return total spending for a given YYYY-MM month string."""
+    row = conn.execute(
+        """
+        SELECT COALESCE(SUM(amount), 0) AS total
+        FROM expenses
+        WHERE strftime('%Y-%m', expense_date) = ?
+        """,
+        (year_month,),
+    ).fetchone()
+    return Decimal(str(row["total"]))
+
+
+def get_month_expense_count(conn: sqlite3.Connection, year_month: str) -> int:
+    """Return number of expenses for a given YYYY-MM month string."""
+    row = conn.execute(
+        """
+        SELECT COUNT(*) AS cnt
+        FROM expenses
+        WHERE strftime('%Y-%m', expense_date) = ?
+        """,
+        (year_month,),
+    ).fetchone()
+    return row["cnt"]
+
+
+def get_top_categories(conn: sqlite3.Connection, year_month: str, limit: int = 5) -> list[dict]:
+    """Return top spending categories for a given month."""
+    rows = conn.execute(
+        """
+        SELECT et.name AS type_name, SUM(e.amount) AS total
+        FROM expenses e
+        JOIN expense_types et ON e.type_id = et.id
+        WHERE strftime('%Y-%m', e.expense_date) = ?
+        GROUP BY et.name
+        ORDER BY total DESC
+        LIMIT ?
+        """,
+        (year_month, limit),
+    ).fetchall()
+    return [{"type_name": r["type_name"], "total": Decimal(str(r["total"]))} for r in rows]
+
+
+# --- Backup / Restore ---
+
+
+def get_backup_dir(db_path: Path | None = None) -> Path:
+    """Return the backup directory, creating it if needed."""
+    if db_path is None:
+        db_path = get_db_path()
+    backup_dir = db_path.parent / "backups"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    return backup_dir
+
+
+def create_backup(conn: sqlite3.Connection, db_path: Path | None = None) -> Path:
+    """Checkpoint WAL and copy the database to the backup directory."""
+    if db_path is None:
+        db_path = get_db_path()
+    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    backup_dir = get_backup_dir(db_path)
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    backup_path = backup_dir / f"expenses_{timestamp}.db"
+    shutil.copy2(db_path, backup_path)
+    return backup_path
+
+
+def list_backups(db_path: Path | None = None) -> list[dict]:
+    """List existing backups sorted newest-first."""
+    if db_path is None:
+        db_path = get_db_path()
+    backup_dir = db_path.parent / "backups"
+    if not backup_dir.exists():
+        return []
+    backups = []
+    for f in sorted(backup_dir.glob("expenses_*.db"), reverse=True):
+        stat = f.stat()
+        backups.append({
+            "filename": f.name,
+            "path": f,
+            "created": datetime.fromtimestamp(stat.st_mtime),
+            "size_mb": stat.st_size / (1024 * 1024),
+        })
+    return backups
+
+
+def restore_backup(conn: sqlite3.Connection, backup_path: Path,
+                   db_path: Path | None = None) -> None:
+    """Restore a backup over the current database."""
+    if db_path is None:
+        db_path = get_db_path()
+    if not backup_path.exists():
+        raise FileNotFoundError(f"Backup not found: {backup_path}")
+    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    shutil.copy2(backup_path, db_path)
+
+
+def delete_backup(backup_path: Path) -> None:
+    """Delete a backup file."""
+    if backup_path.exists():
+        backup_path.unlink()

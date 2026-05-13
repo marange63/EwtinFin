@@ -10,7 +10,9 @@ from expense_tracker.db import (
     delete_expenses_by_date_range,
     delete_type,
     expense_count_for_type,
+    find_duplicates,
     get_all_types,
+    get_distinct_subtypes,
     get_recent_expenses,
     insert_expense,
     insert_type,
@@ -242,3 +244,64 @@ def test_delete_expenses_by_date_range(conn: sqlite3.Connection) -> None:
     assert len(remaining) == 2
     dates = {e.expense_date for e in remaining}
     assert dates == {"2024-01-15", "2024-04-05"}
+
+
+# --- Distinct Subtypes ---
+
+
+def test_get_distinct_subtypes_empty(conn: sqlite3.Connection) -> None:
+    assert get_distinct_subtypes(conn) == []
+
+
+def test_get_distinct_subtypes_returns_sorted(conn: sqlite3.Connection) -> None:
+    types = get_all_types(conn)
+    t = types[0]
+    for sub in ["Whole Foods", "Aldi", "Publix"]:
+        insert_expense(
+            conn,
+            Expense(id=None, expense_date="2024-01-01", amount=Decimal("10.00"),
+                    type_id=t.id, frequency="monthly", subtype=sub),  # type: ignore[arg-type]
+        )
+    # Insert duplicate subtype to verify DISTINCT
+    insert_expense(
+        conn,
+        Expense(id=None, expense_date="2024-01-02", amount=Decimal("20.00"),
+                type_id=t.id, frequency="monthly", subtype="Aldi"),  # type: ignore[arg-type]
+    )
+    result = get_distinct_subtypes(conn)
+    assert result == ["Aldi", "Publix", "Whole Foods"]
+
+
+# --- Duplicate Detection ---
+
+
+def test_find_duplicates_none(conn: sqlite3.Connection) -> None:
+    types = get_all_types(conn)
+    result = find_duplicates(conn, "2024-01-01", Decimal("50.00"), types[0].id)  # type: ignore[arg-type]
+    assert result == []
+
+
+def test_find_duplicates_match(conn: sqlite3.Connection) -> None:
+    types = get_all_types(conn)
+    t = types[0]
+    insert_expense(
+        conn,
+        Expense(id=None, expense_date="2024-06-15", amount=Decimal("42.50"),
+                type_id=t.id, frequency="monthly", subtype="General"),  # type: ignore[arg-type]
+    )
+    dupes = find_duplicates(conn, "2024-06-15", Decimal("42.50"), t.id)  # type: ignore[arg-type]
+    assert len(dupes) == 1
+    assert dupes[0].amount == Decimal("42.5")
+    assert dupes[0].type_name == t.name
+
+
+def test_find_duplicates_different_type_no_match(conn: sqlite3.Connection) -> None:
+    types = get_all_types(conn)
+    t1, t2 = types[0], types[1]
+    insert_expense(
+        conn,
+        Expense(id=None, expense_date="2024-06-15", amount=Decimal("42.50"),
+                type_id=t1.id, frequency="monthly", subtype="General"),  # type: ignore[arg-type]
+    )
+    dupes = find_duplicates(conn, "2024-06-15", Decimal("42.50"), t2.id)  # type: ignore[arg-type]
+    assert dupes == []
