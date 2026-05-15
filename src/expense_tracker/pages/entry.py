@@ -34,19 +34,22 @@ with st.form("expense_form", clear_on_submit=True):
         freq_display = [f.capitalize() for f in VALID_FREQUENCIES]
         selected_freq = st.selectbox("Frequency", options=freq_display)
 
-    # Subtype with autocomplete from previously used values
+    # SubType: both widgets are always shown because st.form does not re-run on
+    # inner widget changes, so a conditional "Enter new" text input would never
+    # appear. If the user types a new value it wins; otherwise we use the
+    # selected existing one.
     existing_subtypes = get_distinct_subtypes(conn)
     if existing_subtypes:
-        subtype_options = existing_subtypes + ["-- Enter new --"]
-        selected_subtype = st.selectbox(
-            "SubType", options=subtype_options, index=len(subtype_options) - 1
-        )
-        if selected_subtype == "-- Enter new --":
-            subtype = st.text_input("New SubType")
-        else:
-            subtype = selected_subtype
+        sub_col1, sub_col2 = st.columns(2)
+        with sub_col1:
+            selected_subtype = st.selectbox(
+                "SubType (existing)", options=[""] + existing_subtypes
+            )
+        with sub_col2:
+            new_subtype = st.text_input("Or enter new SubType")
+        subtype = new_subtype.strip() or selected_subtype
     else:
-        subtype = st.text_input("SubType")
+        subtype = st.text_input("SubType").strip()
 
     submitted = st.form_submit_button("Add Expense", use_container_width=True)
 
