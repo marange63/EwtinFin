@@ -32,7 +32,9 @@ with st.form("expense_form", clear_on_submit=True):
         selected_type = st.selectbox("Type", options=list(type_options.keys()))
 
         freq_display = [f.capitalize() for f in VALID_FREQUENCIES]
-        selected_freq = st.selectbox("Frequency", options=freq_display)
+        selected_freq = st.selectbox(
+            "Frequency", options=freq_display, index=freq_display.index("Ongoing")
+        )
 
     # SubType: both widgets are always shown because st.form does not re-run on
     # inner widget changes, so a conditional "Enter new" text input would never
