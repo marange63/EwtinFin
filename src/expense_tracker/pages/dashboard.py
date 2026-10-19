@@ -8,6 +8,7 @@ import streamlit as st
 
 from expense_tracker.app import _get_db_connection
 from expense_tracker.db import (
+    get_daily_average,
     get_month_expense_count,
     get_month_total,
     get_monthly_totals,
@@ -43,8 +44,10 @@ if completed_months:
 else:
     completed_avg = 0.0
 
+daily = get_daily_average(conn, days=365)
+
 # --- Metrics ---
-col1, col2, col3, col4 = st.columns(4)
+col1, col2, col3, col4, col5 = st.columns(5)
 with col1:
     st.metric(
         "Current Month Spending",
@@ -58,6 +61,13 @@ with col3:
     st.metric("Monthly Average", f"${completed_avg:,.2f}",
               help=f"Average of {len(completed_months)} completed month(s)")
 with col4:
+    if daily["days"]:
+        st.metric("Daily Average", f"${daily['average']:,.2f}",
+                  help=f"Average per day over the last {daily['days']} day(s), "
+                       f"since {daily['start_date']:%m/%d/%Y}")
+    else:
+        st.metric("Daily Average", "$0.00", help="No expense history yet")
+with col5:
     st.metric("Expenses This Month", current_count)
 
 # --- Monthly Trend ---

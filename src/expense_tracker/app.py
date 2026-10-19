@@ -30,10 +30,12 @@ def main() -> None:
     types_page = st.Page("pages/types.py", title="Type Management", icon=":material/category:")
     query_page = st.Page("pages/query.py", title="Query & Reports", icon=":material/bar_chart:")
     cumulative_page = st.Page("pages/cumulative.py", title="Cumulative", icon=":material/show_chart:")
+    ytd_page = st.Page("pages/ytd.py", title="YTD Summary", icon=":material/calendar_month:")
     import_page = st.Page("pages/import_csv.py", title="CSV Import", icon=":material/upload_file:")
     admin_page = st.Page("pages/admin.py", title="Admin", icon=":material/settings:")
 
-    nav = st.navigation([dashboard_page, entry_page, types_page, query_page, cumulative_page, import_page, admin_page])
+    nav = st.navigation([dashboard_page, entry_page, types_page, query_page, cumulative_page, ytd_page,
+                         import_page, admin_page])
     nav.run()
 
 

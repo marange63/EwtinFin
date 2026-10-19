@@ -1,12 +1,22 @@
-name: expense-tracker
+# Create with:  conda env create -f environment.yml
+#
+# The env name must stay EwtinFin — launch.bat, CLAUDE.md and the PyCharm
+# interpreter all activate that name. The distribution built from pyproject.toml
+# is separately named expense-tracker; the two are not required to match.
+#
+# Paths in the pip section are resolved relative to this file's directory, so
+# run the command from the project folder.
+
+name: EwtinFin
 channels:
   - defaults
   - conda-forge
 dependencies:
-  - python=3.11
+  - python=3.13
   - pip
   - pip:
       - streamlit>=1.30
       - pandas>=2.0
       - pytest>=7.0
+      # The project itself. Brings in openpyxl via pyproject.toml.
       - -e .

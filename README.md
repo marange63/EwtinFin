@@ -8,8 +8,7 @@ A local desktop application for tracking monthly personal expenses, built with P
 
 ```bash
 conda env create -f environment.yml
-conda activate expense-tracker
-pip install -e .
+conda activate EwtinFin
 ```
 
 ### Using pip only

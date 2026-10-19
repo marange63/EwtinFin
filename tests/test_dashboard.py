@@ -6,10 +6,12 @@ from decimal import Decimal
 
 from expense_tracker.db import (
     get_all_types,
+    get_daily_average,
     get_month_expense_count,
     get_month_total,
     get_monthly_totals,
     get_top_categories,
+    get_ytd_totals_by_type,
     insert_expense,
 )
 from expense_tracker.models import Expense
@@ -102,3 +104,58 @@ def test_get_top_categories_respects_limit(conn: sqlite3.Connection) -> None:
 
     result = get_top_categories(conn, ym, limit=2)
     assert len(result) == 2
+
+
+# --- get_daily_average ---
+
+
+def test_get_daily_average_empty(conn: sqlite3.Connection) -> None:
+    result = get_daily_average(conn)
+    assert result == {"average": Decimal("0"), "days": 0, "start_date": None}
+
+
+def test_get_daily_average_short_history(conn: sqlite3.Connection) -> None:
+    as_of = date(2026, 10, 15)
+    _insert(conn, "2026-10-06", "60.00")
+    _insert(conn, "2026-10-15", "40.00")
+    result = get_daily_average(conn, days=365, as_of=as_of)
+    assert result["days"] == 10
+    assert result["start_date"] == date(2026, 10, 6)
+    assert result["average"] == Decimal("10")
+
+
+def test_get_daily_average_full_window(conn: sqlite3.Connection) -> None:
+    as_of = date(2026, 10, 15)
+    start = as_of - timedelta(days=364)
+    _insert(conn, (start - timedelta(days=1)).isoformat(), "999.00")  # outside window
+    _insert(conn, start.isoformat(), "182.50")
+    _insert(conn, as_of.isoformat(), "182.50")
+    _insert(conn, (as_of + timedelta(days=1)).isoformat(), "999.00")  # future, excluded
+    result = get_daily_average(conn, days=365, as_of=as_of)
+    assert result["days"] == 365
+    assert result["start_date"] == start
+    assert result["average"] == Decimal("1")
+
+
+# --- get_ytd_totals_by_type ---
+
+
+def test_get_ytd_totals_by_type_empty(conn: sqlite3.Connection) -> None:
+    assert get_ytd_totals_by_type(conn, as_of=date(2026, 10, 15)) == []
+
+
+def test_get_ytd_totals_by_type_groups_and_bounds(conn: sqlite3.Connection) -> None:
+    types = get_all_types(conn)
+    as_of = date(2026, 10, 15)
+    _insert(conn, "2025-12-31", "999.00")  # prior year, excluded
+    _insert(conn, "2026-01-01", "10.00", type_idx=0)
+    _insert(conn, "2026-01-20", "15.00", type_idx=0)
+    _insert(conn, "2026-01-05", "40.00", type_idx=1)
+    _insert(conn, "2026-10-15", "25.00", type_idx=1)
+    _insert(conn, "2026-10-16", "999.00")  # future-dated, excluded
+    result = get_ytd_totals_by_type(conn, as_of=as_of)
+    assert result == [
+        {"month": "2026-01", "type": types[0].name, "total": 25.0},
+        {"month": "2026-01", "type": types[1].name, "total": 40.0},
+        {"month": "2026-10", "type": types[1].name, "total": 25.0},
+    ]

@@ -25,6 +25,7 @@ src/expense_tracker/
     entry.py      - Expense entry form with subtype autocomplete and duplicate detection
     types.py      - Expense type management (add/edit/delete)
     query.py      - Query & Reports: flat/pivot views, inline editing, CSV/Excel export
+    ytd.py        - Year-to-date summary: category bar and category-by-month heatmap
     import_csv.py - CSV file import
     admin.py      - Admin utilities, database backup/restore
 tests/            - Pytest tests with in-memory SQLite fixture
@@ -58,10 +59,15 @@ pip install -e ".[dev]"
 
 ## Dashboard
 - Default landing page showing at-a-glance spending summary
-- **Metrics row (4 columns)**: Current month total (with delta vs previous month, red for increases), previous month total, monthly average across completed months, expense count this month
+- **Metrics row (5 columns)**: Current month total (with delta vs previous month, red for increases), previous month total, monthly average across completed months, daily average over the trailing 365 days (shortened to start at the earliest expense when less history exists; future-dated expenses excluded), expense count this month
 - **Monthly trend**: Altair stacked bar chart of the last 12 months, segmented by expense type. Stack order is by overall type total (largest at bottom). Each segment is labeled with its type name when it ranks in the top 8 for that month AND is at least 2% of the month total. Each bar has a bold dollar total above it, and a horizontal dashed average line (across completed months only) is overlaid with a label
 - **Top categories**: Top 5 spending categories for the current month, displayed below the chart
-- Dashboard query functions in `db.py`: `get_month_total`, `get_month_expense_count`, `get_monthly_totals`, `get_monthly_totals_by_type`, `get_top_categories`
+- Dashboard query functions in `db.py`: `get_month_total`, `get_month_expense_count`, `get_daily_average`, `get_monthly_totals`, `get_monthly_totals_by_type`, `get_top_categories`
+
+## YTD Summary
+- Page `pages/ytd.py`, covering Jan 1 of the current year through today (future-dated expenses excluded), data from `get_ytd_totals_by_type` in `db.py`
+- **Category bar**: Single horizontal Altair stacked bar of YTD totals, segmented and colored by expense type (largest on the left, `tableau20` scheme); segments ≥6% of the total are labeled with type name and dollar amount
+- **Monthly grid**: Altair heatmap with expense types as rows (sorted by YTD total) and Jan → current month as columns, shaded by amount (`blues` scheme, empty cells light gray); a gray "YTD Total" column and "All Types" row show totals without affecting the color scale
 
 ## Expense Entry Features
 - **Subtype autocomplete**: Selectbox populated with all previously-used subtypes (via `get_distinct_subtypes`); "-- Enter new --" option reveals a text input for new values; falls back to plain text input when no subtypes exist yet

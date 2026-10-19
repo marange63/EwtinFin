@@ -288,6 +288,33 @@ def get_monthly_totals_by_type(conn: sqlite3.Connection, months: int = 12) -> li
     ]
 
 
+def get_ytd_totals_by_type(conn: sqlite3.Connection, as_of: date | None = None) -> list[dict]:
+    """Return year-to-date spending per month broken down by expense type.
+
+    Covers January 1 of as_of's year through as_of (inclusive); expenses dated
+    after as_of are excluded.
+    """
+    if as_of is None:
+        as_of = date.today()
+    rows = conn.execute(
+        """
+        SELECT strftime('%Y-%m', e.expense_date) AS month,
+               et.name AS type_name,
+               SUM(e.amount) AS total
+        FROM expenses e
+        JOIN expense_types et ON e.type_id = et.id
+        WHERE e.expense_date >= ? AND e.expense_date <= ?
+        GROUP BY month, et.name
+        ORDER BY month, et.name
+        """,
+        (date(as_of.year, 1, 1).isoformat(), as_of.isoformat()),
+    ).fetchall()
+    return [
+        {"month": r["month"], "type": r["type_name"], "total": float(r["total"])}
+        for r in rows
+    ]
+
+
 def get_month_total(conn: sqlite3.Connection, year_month: str) -> Decimal:
     """Return total spending for a given YYYY-MM month string."""
     row = conn.execute(
@@ -312,6 +339,37 @@ def get_month_expense_count(conn: sqlite3.Connection, year_month: str) -> int:
         (year_month,),
     ).fetchone()
     return row["cnt"]
+
+
+def get_daily_average(conn: sqlite3.Connection, days: int = 365,
+                      as_of: date | None = None) -> dict:
+    """Return average spending per day over the trailing window ending on as_of.
+
+    The window covers the last `days` days (inclusive of as_of), but is shortened
+    to start at the earliest recorded expense when less history is available.
+    Expenses dated after as_of are excluded.
+    """
+    if as_of is None:
+        as_of = date.today()
+    window_start = as_of - timedelta(days=days - 1)
+    row = conn.execute(
+        "SELECT MIN(expense_date) AS first_date FROM expenses WHERE expense_date <= ?",
+        (as_of.isoformat(),),
+    ).fetchone()
+    if row["first_date"] is None:
+        return {"average": Decimal("0"), "days": 0, "start_date": None}
+    start = max(window_start, date.fromisoformat(row["first_date"]))
+    row = conn.execute(
+        """
+        SELECT COALESCE(SUM(amount), 0) AS total
+        FROM expenses
+        WHERE expense_date >= ? AND expense_date <= ?
+        """,
+        (start.isoformat(), as_of.isoformat()),
+    ).fetchone()
+    day_count = (as_of - start).days + 1
+    total = Decimal(str(row["total"]))
+    return {"average": total / day_count, "days": day_count, "start_date": start}
 
 
 def get_top_categories(conn: sqlite3.Connection, year_month: str, limit: int = 5) -> list[dict]:
