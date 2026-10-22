@@ -152,10 +152,18 @@ def test_get_ytd_totals_by_type_groups_and_bounds(conn: sqlite3.Connection) -> N
     _insert(conn, "2026-01-20", "15.00", type_idx=0)
     _insert(conn, "2026-01-05", "40.00", type_idx=1)
     _insert(conn, "2026-10-15", "25.00", type_idx=1)
-    _insert(conn, "2026-10-16", "999.00")  # future-dated, excluded
+    _insert(conn, "2026-10-31", "5.00", type_idx=1)  # later this month, included
+    _insert(conn, "2026-11-01", "999.00")  # future month, excluded
     result = get_ytd_totals_by_type(conn, as_of=as_of)
     assert result == [
         {"month": "2026-01", "type": types[0].name, "total": 25.0},
         {"month": "2026-01", "type": types[1].name, "total": 40.0},
-        {"month": "2026-10", "type": types[1].name, "total": 25.0},
+        {"month": "2026-10", "type": types[1].name, "total": 30.0},
     ]
+
+
+def test_get_ytd_totals_by_type_december(conn: sqlite3.Connection) -> None:
+    _insert(conn, "2026-12-31", "20.00")
+    _insert(conn, "2027-01-01", "999.00")  # next year, excluded
+    result = get_ytd_totals_by_type(conn, as_of=date(2026, 12, 5))
+    assert [r["total"] for r in result] == [20.0]

@@ -291,11 +291,16 @@ def get_monthly_totals_by_type(conn: sqlite3.Connection, months: int = 12) -> li
 def get_ytd_totals_by_type(conn: sqlite3.Connection, as_of: date | None = None) -> list[dict]:
     """Return year-to-date spending per month broken down by expense type.
 
-    Covers January 1 of as_of's year through as_of (inclusive); expenses dated
-    after as_of are excluded.
+    Covers January 1 of as_of's year through the end of as_of's month, so
+    future-dated expenses in the current month are included (matching the
+    dashboard's current-month total); later months are excluded.
     """
     if as_of is None:
         as_of = date.today()
+    if as_of.month == 12:
+        next_month = date(as_of.year + 1, 1, 1)
+    else:
+        next_month = date(as_of.year, as_of.month + 1, 1)
     rows = conn.execute(
         """
         SELECT strftime('%Y-%m', e.expense_date) AS month,
@@ -303,11 +308,11 @@ def get_ytd_totals_by_type(conn: sqlite3.Connection, as_of: date | None = None) 
                SUM(e.amount) AS total
         FROM expenses e
         JOIN expense_types et ON e.type_id = et.id
-        WHERE e.expense_date >= ? AND e.expense_date <= ?
+        WHERE e.expense_date >= ? AND e.expense_date < ?
         GROUP BY month, et.name
         ORDER BY month, et.name
         """,
-        (date(as_of.year, 1, 1).isoformat(), as_of.isoformat()),
+        (date(as_of.year, 1, 1).isoformat(), next_month.isoformat()),
     ).fetchall()
     return [
         {"month": r["month"], "type": r["type_name"], "total": float(r["total"])}

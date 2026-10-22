@@ -1,5 +1,6 @@
 """YTD Summary page — year-to-date spending by category and month."""
 
+import calendar
 from datetime import date
 
 import altair as alt
@@ -20,6 +21,7 @@ with refresh_col:
         st.rerun()
 
 today = date.today()
+month_end = today.replace(day=calendar.monthrange(today.year, today.month)[1])
 ytd_rows = get_ytd_totals_by_type(conn, as_of=today)
 if not ytd_rows:
     st.info(f"No expenses recorded in {today.year} yet.")
@@ -33,7 +35,7 @@ type_order = list(type_totals.index)
 ytd_total = float(type_totals.sum())
 
 st.markdown(
-    f"**Total: ${ytd_total:,.2f}** &nbsp;|&nbsp; 01/01/{today.year} through {today:%m/%d/%Y}"
+    f"**Total: ${ytd_total:,.2f}** &nbsp;|&nbsp; 01/01/{today.year} through {month_end:%m/%d/%Y}"
 )
 
 # --- Horizontal stacked bar: YTD total by category ---
@@ -80,7 +82,14 @@ segment_labels = alt.Chart(bar_df).mark_text(
     text="label:N",
 )
 
-bar_chart = (segments + segment_labels).properties(height=120).configure_view(
+# Streamlit defaults to autosize "fit", which squeezes the axis and legend into
+# the height and collapses the bar; fit-x keeps a fixed bar height instead
+fit_width = alt.AutoSizeParams(type="fit-x", contains="padding")
+
+bar_chart = (segments + segment_labels).properties(
+    height=100,
+    autosize=fit_width,
+).configure_view(
     stroke="black",
     strokeWidth=2,
 )
@@ -156,7 +165,8 @@ total_text = base.transform_filter("datum.is_total").mark_text(
 )
 
 heatmap = (month_cells + total_cells + month_text + total_text).properties(
-    height=40 * len(row_order),
+    height=32 * len(row_order),
+    autosize=fit_width,
 ).configure_view(
     strokeWidth=0,
 )
