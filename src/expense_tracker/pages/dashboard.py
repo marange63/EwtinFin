@@ -36,8 +36,9 @@ previous_total = get_month_total(conn, previous_month)
 current_count = get_month_expense_count(conn, current_month)
 delta = current_total - previous_total
 
-# --- Compute average of completed months ---
-monthly_data = get_monthly_totals(conn, months=12)
+# --- Compute average of the last 12 completed months (fewer if less history) ---
+# The window includes the current month, so fetch 13 to get 12 completed ones.
+monthly_data = get_monthly_totals(conn, months=13)
 completed_months = [r for r in monthly_data if r["month"] < current_month]
 if completed_months:
     completed_avg = sum(float(r["total"]) for r in completed_months) / len(completed_months)

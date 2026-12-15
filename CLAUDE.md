@@ -59,8 +59,8 @@ pip install -e ".[dev]"
 
 ## Dashboard
 - Default landing page showing at-a-glance spending summary
-- **Metrics row (5 columns)**: Current month total (with delta vs previous month, red for increases), previous month total, monthly average across completed months, daily average over the trailing 365 days (shortened to start at the earliest expense when less history exists; future-dated expenses excluded), expense count this month
-- **Monthly trend**: Altair stacked bar chart of the last 12 months, segmented by expense type. Stack order is by overall type total (largest at bottom). Each segment is labeled with its type name when it ranks in the top 8 for that month AND is at least 2% of the month total. Each bar has a bold dollar total above it, and a horizontal dashed average line (across completed months only) is overlaid with a label
+- **Metrics row (5 columns)**: Current month total (with delta vs previous month, red for increases), previous month total, monthly average across the last 12 completed months (fewer when less history exists), daily average over the trailing 365 days (shortened to start at the earliest expense when less history exists; future-dated expenses excluded), expense count this month
+- **Monthly trend**: Altair stacked bar chart of the last 12 months, segmented by expense type. Stack order is by overall type total (largest at bottom). Each segment is labeled with its type name when it ranks in the top 8 for that month AND is at least 2% of the month total. Each bar has a bold dollar total above it, and a horizontal dashed average line (same value as the Monthly Average metric, so it can include one completed month older than the chart shows) is overlaid with a label
 - **Top categories**: Top 5 spending categories for the current month, displayed below the chart
 - Dashboard query functions in `db.py`: `get_month_total`, `get_month_expense_count`, `get_daily_average`, `get_monthly_totals`, `get_monthly_totals_by_type`, `get_top_categories`
 

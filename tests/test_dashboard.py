@@ -47,6 +47,20 @@ def test_get_monthly_totals_with_data(conn: sqlite3.Connection) -> None:
     assert month_entry["total"] == Decimal("150.0")
 
 
+def test_get_monthly_totals_13_months_gives_12_completed(conn: sqlite3.Connection) -> None:
+    first = date.today().replace(day=1)
+    current_month = first.strftime("%Y-%m")
+    months = []
+    for _ in range(15):
+        months.append(first.strftime("%Y-%m"))
+        _insert(conn, first.isoformat(), "100.00")
+        first = (first - timedelta(days=1)).replace(day=1)
+
+    result = get_monthly_totals(conn, months=13)
+    completed = [r["month"] for r in result if r["month"] < current_month]
+    assert completed == sorted(months[1:13])
+
+
 # --- get_month_total ---
 
 
